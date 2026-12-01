@@ -54,6 +54,12 @@ case "$platform" in
       sed -i -E "s/namespace[[:space:]]*=?[[:space:]]*\"$app_ns\"/namespace = \"$app_ns.example\"/" "$app_gradle"
       sed -i "s/android:name=\"\.MainActivity\"/android:name=\"$app_ns.MainActivity\"/" android/app/src/main/AndroidManifest.xml
     fi
+    # R8 on the Stripe Terminal SDK needs more heap than the Capacitor app template's -Xmx1536m.
+    if grep -q '^org.gradle.jvmargs=' android/gradle.properties; then
+      sed -i -E 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g/' android/gradle.properties
+    else
+      echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> android/gradle.properties
+    fi
     if grep -q 'minifyEnabled true' "$app_gradle" && ! grep -q 'shrinkResources' "$app_gradle"; then
       sed -i -E 's/^([[:space:]]*)minifyEnabled true$/&\n\1shrinkResources true/' "$app_gradle"
     fi
