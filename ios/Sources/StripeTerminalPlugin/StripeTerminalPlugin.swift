@@ -7,6 +7,7 @@ import PassKit
 public class StripeTerminalPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "StripeTerminalPlugin"
     public let jsName = "StripeTerminal"
+    private let pluginVersion: String = "9.0.0"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "initialize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setConnectionToken", returnType: CAPPluginReturnPromise),
@@ -25,7 +26,8 @@ public class StripeTerminalPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "clearReaderDisplay", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "rebootReader", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelReaderReconnection", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setTapToPayUxConfiguration", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setTapToPayUxConfiguration", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPluginVersion", returnType: CAPPluginReturnPromise)
     ]
     private let implementation = StripeTerminal()
 
@@ -106,8 +108,12 @@ public class StripeTerminalPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func cancelReaderReconnection(_ call: CAPPluginCall) {
         self.implementation.cancelReaderReconnection(call)
     }
-    
+
     @objc func setTapToPayUxConfiguration(_ call: CAPPluginCall) {
         call.unimplemented()
+    }
+
+    @objc func getPluginVersion(_ call: CAPPluginCall) {
+        call.resolve(["version": self.pluginVersion])
     }
 }
