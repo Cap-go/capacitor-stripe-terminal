@@ -29,6 +29,7 @@ import com.stripe.stripeterminal.external.models.TerminalException
     )]
 )
 class StripeTerminalPlugin : Plugin() {
+    private val pluginVersion = "9.0.0"
     private val implementation = StripeTerminal(
         { this.context },
         { this.activity },
@@ -201,5 +202,12 @@ class StripeTerminalPlugin : Plugin() {
     @PluginMethod
     fun setTapToPayUxConfiguration(call: PluginCall) {
         implementation.setTapToPayUxConfiguration(call)
+    }
+
+    @PluginMethod
+    fun getPluginVersion(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("version", pluginVersion)
+        call.resolve(ret)
     }
 }
