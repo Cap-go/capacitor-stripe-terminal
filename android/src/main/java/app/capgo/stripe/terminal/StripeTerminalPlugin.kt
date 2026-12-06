@@ -29,7 +29,7 @@ import com.stripe.stripeterminal.external.models.TerminalException
     )]
 )
 class StripeTerminalPlugin : Plugin() {
-    private val pluginVersion = "9.0.0"
+    private val pluginVersion = "9.1.0"
     private val implementation = StripeTerminal(
         { this.context },
         { this.activity },
