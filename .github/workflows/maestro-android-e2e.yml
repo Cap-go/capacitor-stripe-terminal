@@ -29,10 +29,32 @@ jobs:
           distribution: zulu
           java-version: '21'
 
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-maestro-gradle-${{ hashFiles('**/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle', 'example-app/android/**/*.gradle') }}
+          restore-keys: |
+            ${{ runner.os }}-maestro-gradle-
+
       - name: Install Maestro 2.12.1
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash -s -- 2.12.1
           echo "${HOME}/.maestro/bin" >> "${GITHUB_PATH}"
+
+      - name: Build plugin and example debug APK
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run build
+          cd example-app
+          bun install --frozen-lockfile
+          VITE_E2E_API_BASE="http://10.0.2.2:8787" bun run build
+          bunx cap sync android
+          cd android
+          ./gradlew :app:assembleDebug --no-daemon -x test
 
       - name: SDK 6 Maestro E2E on emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -40,7 +62,7 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_TERMINAL_LOCATION_ID: ${{ secrets.STRIPE_TERMINAL_LOCATION_ID }}
         with:
-          api-level: 34
+          api-level: 30
           target: google_apis
           arch: x86_64
           disable-animations: true

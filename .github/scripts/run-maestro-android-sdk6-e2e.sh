@@ -11,15 +11,13 @@ fi
 
 export PATH="${HOME}/.maestro/bin:${PATH}"
 
-bun install --frozen-lockfile
-bun run build
+apk_path="$repo_root/example-app/android/app/build/outputs/apk/debug/app-debug.apk"
+if [ ! -f "$apk_path" ]; then
+  echo "Missing debug APK at $apk_path (build it before starting the emulator)"
+  exit 1
+fi
 
-cd example-app
-bun install --frozen-lockfile
-VITE_E2E_API_BASE="http://10.0.2.2:8787" bun run build
-bunx cap sync android
-
-node scripts/stripe-e2e-api-server.mjs &
+node "$repo_root/example-app/scripts/stripe-e2e-api-server.mjs" &
 server_pid=$!
 trap 'kill "$server_pid" 2>/dev/null || true' EXIT
 
@@ -30,13 +28,11 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
-cd android
-./gradlew :app:assembleDebug :app:installDebug
-
 adb wait-for-device
+adb install -r "$apk_path"
 adb shell input keyevent 82 || true
 
-maestro test ../maestro/sdk6-android.yml
+maestro test "$repo_root/example-app/maestro/sdk6-android.yml"
 
 screenshot_dir="$repo_root/docs/screenshots/pr-20"
 mkdir -p "$screenshot_dir"
