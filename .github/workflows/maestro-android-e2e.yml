@@ -57,10 +57,9 @@ jobs:
           name: sdk6-example-debug-apk
           path: example-app/android/app/build/outputs/apk/debug/app-debug.apk
 
-  # Linux runners start the emulator with -accel off and never register adb; macOS boots reliably.
   maestro_android_e2e:
     needs: build_e2e_apk
-    runs-on: macos-14
+    runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - name: Check out
@@ -91,11 +90,18 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
-          target: google_apis
-          arch: arm64-v8a
+          target: google_atd
+          arch: x86_64
           disable-animations: true
-          emulator-boot-timeout: 300
-          emulator-options: -no-snapshot-save -no-window -gpu auto -noaudio -no-boot-anim
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 480
+          ram-size: 4096M
+          cores: 2
+          pre-emulator-launch-script: |
+            echo "KVM device:"
+            ls -la /dev/kvm || true
+            sudo chmod 666 /dev/kvm || true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
       - name: Upload SDK 6 proof screenshots
