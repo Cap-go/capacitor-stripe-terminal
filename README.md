@@ -131,7 +131,22 @@ Add permissions to your `android/app/src/main/AndroidManifest.xml` file:
 + <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
 + <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 + <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
++ <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 ```
+
+This plugin depends on **Stripe Terminal Android SDK 6.1.x** (`stripeterminal-core`, `stripeterminal-taptopay`, `stripeterminal-appsondevices`). You need `compileSdk` 35 or higher (Capacitor 9 defaults to 37). Override dependency versions from the app root `android/build.gradle` if needed:
+
+```gradle
+ext {
+    stripeterminalCoreVersion = '6.1.+'
+    stripeterminalTapToPayVersion = '6.1.+'
+    stripeterminalAppOnDevicesVersion = '6.1.+'
+}
+```
+
+On Android, `setSimulatorConfiguration({ update })` stores the update scenario and applies it on the next **Bluetooth or USB** test-mode `connectReader`. Simulated card and tip settings still use `Terminal.simulatorConfiguration`. Stripe SDK 6 removed `SimulatorConfiguration.update`; see the [Stripe Android migration guide](https://docs.stripe.com/terminal/references/sdk-migration-guide?terminal-sdk-platform=android).
+
+The plugin ships minimal consumer ProGuard rules. Broad `-keep` rules for Kotlin, OkHttp, or Gson in release builds usually come from merged **Stripe SDK** consumer ProGuard files (narrower in 6.0+), not from this package.
 
 And update minSdkVersion to 26 in your `android/app/build.gradle` file:
 
@@ -393,6 +408,8 @@ setSimulatorConfiguration(options: { update?: SimulateReaderUpdate; simulatedCar
 ```
 
 [*Stripe docs reference*](https://stripe.dev/stripe-terminal-android/external/com.stripe.stripeterminal.external.models/-simulator-configuration/index.html)
+
+On Android SDK 6+, `update` applies on the next Bluetooth or USB test-mode connect. Card and tip use `simulatorConfiguration`.
 
 | Param         | Type                                                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

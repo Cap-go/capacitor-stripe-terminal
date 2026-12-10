@@ -167,6 +167,8 @@ export interface StripeTerminalPlugin {
   setConnectionToken(options: { token: string }): Promise<void>;
   /**
    * [*Stripe docs reference*](https://stripe.dev/stripe-terminal-android/external/com.stripe.stripeterminal.external.models/-simulator-configuration/index.html)
+   *
+   * On Android SDK 6+, `update` applies on the next Bluetooth or USB test-mode connect. Card and tip use `simulatorConfiguration`.
    */
   setSimulatorConfiguration(options: {
     update?: SimulateReaderUpdate;

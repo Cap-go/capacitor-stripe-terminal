@@ -14,6 +14,7 @@ import androidx.core.util.Supplier
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PluginCall
+import app.capgo.stripe.terminal.helper.StripeTerminalSdkMappers
 import app.capgo.stripe.terminal.helper.TerminalMappers
 import app.capgo.stripe.terminal.models.Executor
 import com.google.android.gms.common.util.BiConsumer
@@ -32,7 +33,9 @@ import com.stripe.stripeterminal.external.callable.TapToPayReaderListener
 import com.stripe.stripeterminal.external.callable.TerminalListener
 import com.stripe.stripeterminal.external.callable.AppsOnDevicesListener
 import com.stripe.stripeterminal.external.models.BatteryStatus
-import com.stripe.stripeterminal.external.models.CardPresentDetails
+import com.stripe.stripeterminal.external.models.LocaleConfig
+import com.stripe.stripeterminal.external.models.PaymentMethod
+import com.stripe.stripeterminal.external.models.TapUseCase
 import com.stripe.stripeterminal.external.models.Cart
 import com.stripe.stripeterminal.external.models.CartLineItem
 import com.stripe.stripeterminal.external.models.CollectPaymentIntentConfiguration
@@ -47,8 +50,7 @@ import com.stripe.stripeterminal.external.models.ReaderDisplayMessage
 import com.stripe.stripeterminal.external.models.ReaderEvent
 import com.stripe.stripeterminal.external.models.ReaderInputOptions
 import com.stripe.stripeterminal.external.models.ReaderSoftwareUpdate
-import com.stripe.stripeterminal.external.models.SimulateReaderUpdate
-import com.stripe.stripeterminal.external.models.SimulatedCard
+import com.stripe.stripeterminal.external.models.TestReaderUpdate
 import com.stripe.stripeterminal.external.models.SimulatorConfiguration
 import com.stripe.stripeterminal.external.models.TapToPayUxConfiguration
 import com.stripe.stripeterminal.external.models.TerminalException
@@ -83,6 +85,7 @@ class StripeTerminal(
     private var isTest: Boolean? = null
     private var terminalConnectType: TerminalConnectTypes? = null
     private var paymentIntentInstance: PaymentIntent? = null
+    private var pendingTestReaderUpdate: TestReaderUpdate? = null
 
     private val terminalMappers = TerminalMappers()
 
@@ -135,7 +138,8 @@ class StripeTerminal(
                 logLevel,
                 this.tokenProvider!!,
                 listener,
-                null // OfflineListener - not used in this implementation
+                null, // OfflineListener - not used in this implementation
+                LocaleConfig.CardLanguagePreferenceIfAvailable
             )
         }
         Terminal.getInstance()
@@ -147,17 +151,21 @@ class StripeTerminal(
 
     fun setSimulatorConfiguration(call: PluginCall) {
         try {
-            val updateString = call.getString("update", "UPDATE_AVAILABLE")
-            val simulateReaderUpdate = SimulateReaderUpdate.entries.find { it.name == updateString }
+            val updateString = call.getString("update", "NONE")
+            pendingTestReaderUpdate =
+                StripeTerminalSdkMappers.mapSimulateReaderUpdate(updateString)
 
-            Terminal.getInstance()
-                .simulatorConfiguration = SimulatorConfiguration(
-                simulateReaderUpdate!!,
-                SimulatedCard(call.getString("simulatedCard", "VISA")!!),
-                call.getLong("simulatedTipAmount", null),
-                false
-            )
+            val simulatedCard =
+                StripeTerminalSdkMappers.mapSimulatedCardType(
+                    call.getString("simulatedCard", "VISA")!!
+                )
 
+            Terminal.getInstance().simulatorConfiguration =
+                SimulatorConfiguration(
+                    simulatedCard,
+                    call.getLong("simulatedTipAmount", null),
+                    false
+                )
 
             call.resolve()
         } catch (ex: Exception) {
@@ -304,11 +312,12 @@ class StripeTerminal(
             false
         )
 
-        val config: ConnectionConfiguration.TapToPayConnectionConfiguration = ConnectionConfiguration.TapToPayConnectionConfiguration(
-            this.locationId!!,
-            autoReconnectOnUnexpectedDisconnect,
-            this.tapToPayReaderListener
-        )
+        val config: ConnectionConfiguration.TapToPayConnectionConfiguration =
+            ConnectionConfiguration.TapToPayConnectionConfiguration(
+                TapUseCase.Pay(this.locationId!!),
+                autoReconnectOnUnexpectedDisconnect,
+                this.tapToPayReaderListener
+            )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
 
@@ -419,7 +428,9 @@ class StripeTerminal(
             ConnectionConfiguration.UsbConnectionConfiguration(
                 this.locationId!!,
                 true,
-                this.readerListener()
+                this.readerListener(),
+                null,
+                pendingTestReaderUpdate
             )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
@@ -444,7 +455,9 @@ class StripeTerminal(
             ConnectionConfiguration.BluetoothConnectionConfiguration(
                 this.locationId!!,
                 autoReconnectOnUnexpectedDisconnect,
-                this.readerListener()
+                this.readerListener(),
+                null,
+                pendingTestReaderUpdate
             )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
@@ -582,28 +595,27 @@ class StripeTerminal(
                 notifyListeners(TerminalEnumEvent.CollectedPaymentIntent.webEventName, emptyObject)
 
                 val pm = paymentIntent.paymentMethod
-                var card: CardPresentDetails? = null
+                var card: PaymentMethod.CardPresent? = null
 
                 if (pm != null) {
                     card =
-                        if (pm.cardPresentDetails != null) pm.cardPresentDetails else pm.interacPresentDetails
+                        if (pm.cardPresentDetails != null) {
+                            pm.cardPresentDetails
+                        } else {
+                            pm.interacPresentDetails
+                        }
                 }
 
                 if (card != null) {
                     collectCall!!.resolve(
                         JSObject()
                             .put("brand", card.brand)
+                            .put("brandProduct", card.brandProduct)
                             .put("cardholderName", card.cardholderName)
                             .put("country", card.country)
-                            .put("emvAuthData", card.emvAuthData)
                             .put("expMonth", card.expMonth)
                             .put("expYear", card.expYear)
                             .put("funding", card.funding)
-                            .put("generatedCard", card.generatedCard)
-                            .put(
-                                "incrementalAuthorizationStatus",
-                                card.incrementalAuthorizationStatus
-                            )
                             .put("last4", card.last4)
                             .put("networks", card.networks)
                             .put("readMethod", card.readMethod)
@@ -927,17 +939,16 @@ class StripeTerminal(
                 colorsObj.getString("primary")?.let { colorSchemeBuilder.primary(parseColor(it)) }
                 colorsObj.getString("success")?.let { colorSchemeBuilder.success(parseColor(it)) }
                 colorsObj.getString("error")?.let { colorSchemeBuilder.error(parseColor(it)) }
-                builder.colors(colorSchemeBuilder.build())
+                builder.colorScheme(colorSchemeBuilder.build())
             }
 
-            // Parse dark mode
             call.getString("darkMode")?.let { darkModeStr ->
-                val darkMode = when (darkModeStr) {
-                    "DARK" -> TapToPayUxConfiguration.DarkMode.DARK
-                    "LIGHT" -> TapToPayUxConfiguration.DarkMode.LIGHT
-                    else -> TapToPayUxConfiguration.DarkMode.SYSTEM
+                val theme = when (darkModeStr) {
+                    "DARK" -> TapToPayUxConfiguration.Theme.DARK
+                    "LIGHT" -> TapToPayUxConfiguration.Theme.LIGHT
+                    else -> TapToPayUxConfiguration.Theme.SYSTEM
                 }
-                builder.darkMode(darkMode)
+                builder.theme(theme)
             }
 
             // TODO: Tap zone support requires Stripe Terminal SDK v5+
