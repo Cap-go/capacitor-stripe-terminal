@@ -81,6 +81,7 @@ class StripeTerminal(
     private var tokenProvider: TokenProvider? = null
     private var discoveryCancelable: Cancelable? = null
     private var pendingDiscoverReadersCall: PluginCall? = null
+    private var activeDiscoverReadersCall: PluginCall? = null
     private var collectCancelable: Cancelable? = null
     private var installUpdateCancelable: Cancelable? = null
     private var cancelReaderConnectionCancellable: Cancelable? = null
@@ -228,13 +229,14 @@ class StripeTerminal(
         cancelActiveDiscoveryQuietly()
         val discoverCall = call
         pendingDiscoverReadersCall = discoverCall
+        activeDiscoverReadersCall = discoverCall
         discoveredReadersList = ArrayList()
         discoveryCancelable = Terminal.getInstance()
             .discoverReaders(
                 config,
                 object : DiscoveryListener {
                     override fun onUpdateDiscoveredReaders(readers: List<Reader>) {
-                        if (pendingDiscoverReadersCall != discoverCall) {
+                        if (activeDiscoverReadersCall != discoverCall) {
                             return
                         }
                         discoveredReadersList = readers
@@ -254,26 +256,31 @@ class StripeTerminal(
                 object : Callback {
                     override fun onSuccess() {
                         Log.d(logTag, "Finished discovering readers")
-                        if (pendingDiscoverReadersCall != discoverCall) {
+                        if (activeDiscoverReadersCall != discoverCall) {
                             return
                         }
                         val readers =
                             discoveredReadersList.filterNotNull()
-                        if (readers.isEmpty()) {
+                        if (readers.isEmpty() && pendingDiscoverReadersCall == discoverCall) {
                             discoverCall.reject("No readers discovered")
                             pendingDiscoverReadersCall = null
+                            activeDiscoverReadersCall = null
                             return
                         }
                         resolveDiscoverReadersCall(discoverCall, readers)
+                        activeDiscoverReadersCall = null
                     }
 
                     override fun onFailure(e: TerminalException) {
                         Log.d(logTag, e.localizedMessage)
-                        if (pendingDiscoverReadersCall != discoverCall) {
+                        if (activeDiscoverReadersCall != discoverCall) {
                             return
                         }
-                        discoverCall.reject(e.localizedMessage, e)
-                        pendingDiscoverReadersCall = null
+                        if (pendingDiscoverReadersCall == discoverCall) {
+                            discoverCall.reject(e.localizedMessage, e)
+                            pendingDiscoverReadersCall = null
+                        }
+                        activeDiscoverReadersCall = null
                     }
                 }
             )
@@ -536,6 +543,7 @@ class StripeTerminal(
 
     fun cancelDiscoverReaders(call: PluginCall) {
         invalidatePendingDiscoverReadersCall(DISCOVERY_CANCELLED_MESSAGE)
+        activeDiscoverReadersCall = null
         if (discoveryCancelable == null || discoveryCancelable!!.isCompleted) {
             discoveryCancelable = null
             call.resolve()
