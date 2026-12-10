@@ -28,16 +28,34 @@ curl -fsS "http://127.0.0.1:${E2E_API_PORT:-8787}/health" | tee /tmp/e2e-health.
 adb wait-for-device
 adb reverse tcp:${E2E_API_PORT:-8787} tcp:${E2E_API_PORT:-8787}
 adb install -r "$apk_path"
+
+pkg=app.capgo.stripe.terminal
+adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION 2>/dev/null || true
+adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
+adb shell pm grant "$pkg" android.permission.BLUETOOTH_CONNECT 2>/dev/null || true
+adb shell pm grant "$pkg" android.permission.BLUETOOTH_SCAN 2>/dev/null || true
+
 adb shell input keyevent 82 || true
 
 screenshot_dir="$repo_root/docs/screenshots/pr-20"
 mkdir -p "$screenshot_dir"
 
+capture_proof_png() {
+  local dest="$1"
+  adb shell input keyevent KEYCODE_WAKEUP 2>/dev/null || true
+  adb shell wm dismiss-keyguard 2>/dev/null || true
+  adb shell am start -n "${pkg}/app.capgo.stripe.terminal.MainActivity" >/dev/null 2>&1 || true
+  sleep 2
+  adb shell screencap -p /sdcard/sdk6_capture.png
+  adb pull /sdcard/sdk6_capture.png "$dest" >/dev/null
+}
+
 maestro_exit=0
 maestro test "$repo_root/example-app/maestro/sdk6-android.yml" || maestro_exit=$?
 
-adb exec-out screencap -p >"$screenshot_dir/sdk6-proof-summary.png"
-adb exec-out screencap -p >"$screenshot_dir/sdk6-proof-final.png"
+capture_proof_png "$screenshot_dir/sdk6-proof-summary.png"
+sleep 1
+capture_proof_png "$screenshot_dir/sdk6-proof-final.png"
 
 {
   echo "SDK 6 Android proof (simulated readers, test mode, no repository secrets)"
@@ -50,6 +68,9 @@ adb exec-out screencap -p >"$screenshot_dir/sdk6-proof-final.png"
     grep -oE 'text="[^"]*e2e-runner[^"]*"' /tmp/window_dump.xml | sed 's/^text="//;s/"$//' | sort -u || true
     grep -oE 'text="[^"]*e2e-error[^"]*"' /tmp/window_dump.xml | sed 's/^text="//;s/"$//' | sort -u || true
   fi
+  echo ""
+  echo "--- logcat (Stripe Terminal, last 200 lines) ---"
+  adb logcat -d | grep -iE 'StripeTerminal|TokenProvider|stripeterminal|CapgoStripeTerminal|discoverReaders|ConnectionToken' | tail -200 || true
 } >"$screenshot_dir/sdk6-proof-log.txt"
 
 exit "$maestro_exit"

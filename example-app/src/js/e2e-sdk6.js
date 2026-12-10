@@ -57,7 +57,8 @@ const classifyConnectError = (message, connectType) => {
   const text = String(message);
   if (
     connectType === TerminalConnectTypes.TapToPay &&
-    /NFC|TAP_TO_PAY|Tap to Pay|tap.to.pay|not supported|emulator|ENHANCED_RELAY|GMS/i.test(
+    !/no readers discovered/i.test(text) &&
+    /NFC|TAP_TO_PAY|Tap to Pay|not supported on this device|emulator|ENHANCED_RELAY|GMS/i.test(
       text,
     )
   ) {

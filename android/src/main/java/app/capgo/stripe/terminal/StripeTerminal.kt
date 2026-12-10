@@ -74,6 +74,7 @@ class StripeTerminal(
 ) {
     private var tokenProvider: TokenProvider? = null
     private var discoveryCancelable: Cancelable? = null
+    private var pendingDiscoverReadersCall: PluginCall? = null
     private var collectCancelable: Cancelable? = null
     private var installUpdateCancelable: Cancelable? = null
     private var cancelReaderConnectionCancellable: Cancelable? = null
@@ -217,33 +218,50 @@ class StripeTerminal(
             return
         }
 
+        pendingDiscoverReadersCall = call
         discoveryCancelable = Terminal.getInstance()
             .discoverReaders(
                 config,
                 object : DiscoveryListener {
                     override fun onUpdateDiscoveredReaders(readers: List<Reader>) {
-                        Log.d(logTag, readers[0].serialNumber.toString())
                         discoveredReadersList = readers
-                        val readersJSObject = JSArray()
-
-                        val i = 0
-                        for (reader in discoveredReadersList) {
-                            readersJSObject.put(convertReaderInterface(reader).put("index", i.toString()))
+                        val readersJSObject = readersToJsArray(readers)
+                        if (readers.isNotEmpty()) {
+                            Log.d(logTag, readers[0].serialNumber.toString())
+                        } else {
+                            Log.d(logTag, "onUpdateDiscoveredReaders: empty list")
                         }
                         notifyListeners(
                             TerminalEnumEvent.DiscoveredReaders.webEventName,
                             JSObject().put("readers", readersJSObject)
                         )
-                        call.resolve(JSObject().put("readers", readersJSObject))
+                        if (readers.isEmpty()) {
+                            return
+                        }
+                        pendingDiscoverReadersCall?.let { pending ->
+                            pending.resolve(JSObject().put("readers", readersJSObject))
+                            pendingDiscoverReadersCall = null
+                        }
                     }
                 },
                 object : Callback {
                     override fun onSuccess() {
                         Log.d(logTag, "Finished discovering readers")
+                        val readers =
+                            discoveredReadersList?.filterNotNull() ?: emptyList()
+                        val readersJSObject = readersToJsArray(readers)
+                        pendingDiscoverReadersCall?.let { pending ->
+                            pending.resolve(JSObject().put("readers", readersJSObject))
+                            pendingDiscoverReadersCall = null
+                        }
                     }
 
                     override fun onFailure(e: TerminalException) {
                         Log.d(logTag, e.localizedMessage)
+                        pendingDiscoverReadersCall?.let { pending ->
+                            pending.reject(e.localizedMessage, e)
+                            pendingDiscoverReadersCall = null
+                        }
                     }
                 }
             )
@@ -994,6 +1012,14 @@ class StripeTerminal(
         } catch (ex: Exception) {
             call.reject(ex.message)
         }
+    }
+
+    private fun readersToJsArray(readers: List<Reader>): JSArray {
+        val readersJSObject = JSArray()
+        readers.forEachIndexed { index, reader ->
+            readersJSObject.put(convertReaderInterface(reader).put("index", index.toString()))
+        }
+        return readersJSObject
     }
 
     private fun parseColor(colorStr: String): TapToPayUxConfiguration.Color {
