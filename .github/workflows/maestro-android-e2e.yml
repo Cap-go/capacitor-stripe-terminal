@@ -57,10 +57,10 @@ jobs:
           name: sdk6-example-debug-apk
           path: example-app/android/app/build/outputs/apk/debug/app-debug.apk
 
-  # ubuntu-26.04 runners fail to attach the emulator; 24.04 boots reliably with KVM.
+  # Linux runners start the emulator with -accel off and never register adb; macOS boots reliably.
   maestro_android_e2e:
     needs: build_e2e_apk
-    runs-on: ubuntu-24.04
+    runs-on: macos-14
     timeout-minutes: 10
     steps:
       - name: Check out
@@ -92,10 +92,10 @@ jobs:
         with:
           api-level: 30
           target: google_apis
-          arch: x86_64
+          arch: arm64-v8a
           disable-animations: true
           emulator-boot-timeout: 300
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot-save -no-window -gpu auto -noaudio -no-boot-anim
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
       - name: Upload SDK 6 proof screenshots
