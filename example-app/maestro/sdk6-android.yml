@@ -22,6 +22,11 @@ appId: app.capgo.stripe.terminal
     text: '.*result:success.*'
 - assertNotVisible:
     text: '.*e2e-path-tap-to-pay result:skipped.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-tap-to-pay'
+    direction: DOWN
+    timeout: 30000
 - assertVisible:
     id: 'e2e-path-tap-to-pay'
     text: '.*result:emulator_unsupported.*'
