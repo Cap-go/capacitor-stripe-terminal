@@ -107,14 +107,6 @@ jobs:
             echo "KVM device:"
             ls -la /dev/kvm || true
             sudo chmod 666 /dev/kvm || true
-            ini="$(find "${HOME}/.android/avd" -name config.ini 2>/dev/null | head -1 || true)"
-            if [ -n "${ini}" ] && [ -f "${ini}" ]; then
-              if grep -q '^hw.nfc=' "${ini}"; then
-                sed -i 's/^hw.nfc=.*/hw.nfc=yes/' "${ini}"
-              else
-                echo 'hw.nfc=yes' >> "${ini}"
-              fi
-            fi
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader -noaudio -no-boot-anim -skin 540x960 -feature NFC
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
