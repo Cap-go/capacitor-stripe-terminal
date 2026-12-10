@@ -46,6 +46,11 @@ appId: app.capgo.stripe.terminal
 - assertNotVisible:
     id: 'e2e-path-usb'
     text: '.*result:success.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-collect'
+    direction: DOWN
+    timeout: 30000
 - assertVisible:
     id: 'e2e-path-collect'
     text: '.*discovered:.*SIMULATOR.*'
