@@ -42,6 +42,11 @@ appId: app.capgo.stripe.terminal
 - assertNotVisible:
     id: 'e2e-path-bluetooth'
     text: '.*result:success.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-usb'
+    direction: DOWN
+    timeout: 30000
 - assertVisible:
     id: 'e2e-path-usb'
     text: '.*discovered:.*SIMULATOR.*'
