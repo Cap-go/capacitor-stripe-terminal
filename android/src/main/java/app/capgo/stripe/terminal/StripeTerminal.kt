@@ -72,6 +72,12 @@ class StripeTerminal(
     pluginLogTag,
     "StripeTerminalExecutor"
 ) {
+    companion object {
+        const val DISCOVERY_SUPERSEDED_MESSAGE =
+            "Discovery superseded by a new discoverReaders call"
+        const val DISCOVERY_CANCELLED_MESSAGE = "Discovery cancelled"
+    }
+
     private var tokenProvider: TokenProvider? = null
     private var discoveryCancelable: Cancelable? = null
     private var pendingDiscoverReadersCall: PluginCall? = null
@@ -218,7 +224,7 @@ class StripeTerminal(
             return
         }
 
-        invalidatePendingDiscoverReadersCall()
+        invalidatePendingDiscoverReadersCall(DISCOVERY_SUPERSEDED_MESSAGE)
         cancelActiveDiscoveryQuietly()
         val discoverCall = call
         pendingDiscoverReadersCall = discoverCall
@@ -529,7 +535,7 @@ class StripeTerminal(
     }
 
     fun cancelDiscoverReaders(call: PluginCall) {
-        invalidatePendingDiscoverReadersCall()
+        invalidatePendingDiscoverReadersCall(DISCOVERY_CANCELLED_MESSAGE)
         if (discoveryCancelable == null || discoveryCancelable!!.isCompleted) {
             discoveryCancelable = null
             call.resolve()
@@ -1021,8 +1027,12 @@ class StripeTerminal(
         }
     }
 
-    private fun invalidatePendingDiscoverReadersCall() {
+    private fun invalidatePendingDiscoverReadersCall(rejectMessage: String? = null) {
+        val stale = pendingDiscoverReadersCall ?: return
         pendingDiscoverReadersCall = null
+        if (rejectMessage != null) {
+            stale.reject(rejectMessage)
+        }
     }
 
     private fun cancelActiveDiscoveryQuietly() {

@@ -95,8 +95,8 @@ jobs:
       - name: SDK 6 Maestro E2E on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
-          target: google_atd
+          api-level: 34
+          target: google_apis_playstore
           arch: x86_64
           disable-animations: true
           disable-linux-hw-accel: false
@@ -107,7 +107,16 @@ jobs:
             echo "KVM device:"
             ls -la /dev/kvm || true
             sudo chmod 666 /dev/kvm || true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -skin 540x960
+            for ini in "${HOME}/.android/avd/"*.avd/config.ini; do
+              if [ -f "${ini}" ]; then
+                if grep -q '^hw.nfc=' "${ini}"; then
+                  sed -i 's/^hw.nfc=.*/hw.nfc=yes/' "${ini}"
+                else
+                  echo 'hw.nfc=yes' >> "${ini}"
+                fi
+              fi
+            done
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader -noaudio -no-boot-anim -skin 540x960 -feature NFC
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
       - name: Upload SDK 6 proof screenshots

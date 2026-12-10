@@ -37,3 +37,15 @@ appId: app.capgo.stripe.terminal
 - extendedWaitUntil:
     visible: 'e2e-runner-finished'
     timeout: 120000
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-init'
+    direction: UP
+    timeout: 30000
+- takeScreenshot: sdk6-proof-summary
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-collect'
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: sdk6-proof-final
