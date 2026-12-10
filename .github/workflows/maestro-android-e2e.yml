@@ -81,6 +81,12 @@ jobs:
         with:
           node-version: 24.x
 
+      - name: Setup Java 21 for Maestro 2.x
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
       - name: Install Maestro 2.12.1
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash -s -- 2.12.1
@@ -94,7 +100,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           disable-linux-hw-accel: false
-          emulator-boot-timeout: 480
+          emulator-boot-timeout: 300
           ram-size: 4096M
           cores: 2
           pre-emulator-launch-script: |
