@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  maestro_android_e2e:
+  build_e2e_apk:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,11 +39,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-maestro-gradle-
 
-      - name: Install Maestro 2.12.1
-        run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash -s -- 2.12.1
-          echo "${HOME}/.maestro/bin" >> "${GITHUB_PATH}"
-
       - name: Build plugin and example debug APK
         run: |
           set -euo pipefail
@@ -56,6 +51,50 @@ jobs:
           cd android
           ./gradlew :app:assembleDebug --no-daemon -x test
 
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: sdk6-example-debug-apk
+          path: example-app/android/app/build/outputs/apk/debug/app-debug.apk
+
+  maestro_android_e2e:
+    needs: build_e2e_apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Require Stripe test API secret
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+        run: |
+          if [ -z "${STRIPE_SECRET_KEY}" ]; then
+            echo "::error::STRIPE_SECRET_KEY repository secret is required for Maestro SDK 6 E2E."
+            exit 1
+          fi
+
+      - name: Download debug APK
+        uses: actions/download-artifact@v5
+        with:
+          name: sdk6-example-debug-apk
+          path: apk
+
+      - name: Stage APK for emulator script
+        run: |
+          mkdir -p example-app/android/app/build/outputs/apk/debug
+          cp apk/app-debug.apk example-app/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+
+      - name: Install Maestro 2.12.1
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash -s -- 2.12.1
+          echo "${HOME}/.maestro/bin" >> "${GITHUB_PATH}"
+
       - name: SDK 6 Maestro E2E on emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -66,6 +105,8 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          disable-linux-hw-accel: true
+          emulator-boot-timeout: 360
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
