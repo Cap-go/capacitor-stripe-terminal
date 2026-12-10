@@ -26,6 +26,22 @@ const appendLog = (line) => {
 const compactDetail = (message) =>
   String(message).replace(/\s+/g, ' ').trim().slice(0, 120);
 
+class E2eConnectError extends Error {
+  constructor(message, { discoveredReader = null, phase = 'connect' } = {}) {
+    super(message);
+    this.name = 'E2eConnectError';
+    this.discoveredReader = discoveredReader;
+    this.phase = phase;
+  }
+}
+
+const formatConnectFailureDetail = (discoveredReader, connectMessage) => {
+  const discovered = discoveredReader
+    ? `discovered:${compactDetail(discoveredReader)}`
+    : 'discovered:no';
+  return `${discovered} connect:${compactDetail(connectMessage)}`;
+};
+
 const setPathOutcome = (element, slug, result, detail = '') => {
   if (!element) return;
   const suffix = detail ? ` detail:${compactDetail(detail)}` : '';
@@ -136,14 +152,24 @@ const connectDiscoveredReader = async (typeLabel, locationId) => {
 
   const readers = discovery.readers ?? [];
   if (!readers.length) {
-    throw new Error(`no readers discovered for ${typeLabel}`);
+    throw new E2eConnectError(`no readers discovered for ${typeLabel}`, {
+      phase: 'discovery',
+    });
   }
 
-  await StripeTerminal.connectReader({
-    reader: readers[0],
-    locationId,
-    autoReconnectOnUnexpectedDisconnect: false,
-  });
+  const discoveredReader =
+    readers[0].serialNumber ?? readers[0].id ?? 'simulated-reader';
+
+  try {
+    await StripeTerminal.connectReader({
+      reader: readers[0],
+      locationId,
+      autoReconnectOnUnexpectedDisconnect: false,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new E2eConnectError(message, { discoveredReader, phase: 'connect' });
+  }
 
   return readers[0];
 };
@@ -183,9 +209,15 @@ const runBluetoothPath = async (locationId) => {
     appendLog('bluetooth: connectReader resolved');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const discoveredReader =
+      error instanceof E2eConnectError ? error.discoveredReader : null;
     const result = classifyConnectError(message, TerminalConnectTypes.Bluetooth);
-    setPathOutcome(pathBluetooth, 'bluetooth', result, message);
-    appendLog(`bluetooth: ${result} (${message})`);
+    const detail =
+      error instanceof E2eConnectError && error.phase === 'connect' && discoveredReader
+        ? formatConnectFailureDetail(discoveredReader, message)
+        : message;
+    setPathOutcome(pathBluetooth, 'bluetooth', result, detail);
+    appendLog(`bluetooth: ${result} (${detail})`);
   } finally {
     await safeDisconnect();
   }
@@ -207,9 +239,15 @@ const runUsbPath = async (locationId) => {
     appendLog('usb: connectReader resolved');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const discoveredReader =
+      error instanceof E2eConnectError ? error.discoveredReader : null;
     const result = classifyConnectError(message, TerminalConnectTypes.Usb);
-    setPathOutcome(pathUsb, 'usb', result, message);
-    appendLog(`usb: ${result} (${message})`);
+    const detail =
+      error instanceof E2eConnectError && error.phase === 'connect' && discoveredReader
+        ? formatConnectFailureDetail(discoveredReader, message)
+        : message;
+    setPathOutcome(pathUsb, 'usb', result, detail);
+    appendLog(`usb: ${result} (${detail})`);
   } finally {
     await safeDisconnect();
   }
@@ -234,9 +272,15 @@ const runCollectPath = async (locationId) => {
     appendLog(`collect: collectPaymentMethod resolved (${keys})`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const discoveredReader =
+      error instanceof E2eConnectError ? error.discoveredReader : null;
     const result = classifyConnectError(message, TerminalConnectTypes.Bluetooth);
-    setPathOutcome(pathCollect, 'collect', result, message);
-    appendLog(`collect: ${result} (${message})`);
+    const detail =
+      error instanceof E2eConnectError && error.phase === 'connect' && discoveredReader
+        ? formatConnectFailureDetail(discoveredReader, message)
+        : message;
+    setPathOutcome(pathCollect, 'collect', result, detail);
+    appendLog(`collect: ${result} (${detail})`);
   } finally {
     await safeDisconnect();
   }

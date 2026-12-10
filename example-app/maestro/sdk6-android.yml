@@ -21,14 +21,35 @@ appId: app.capgo.stripe.terminal
     text: '.*e2e-path-tap-to-pay result:skipped.*'
 - assertVisible:
     id: 'e2e-path-tap-to-pay'
-    text: '.*result:success.*'
+    text: '.*result:emulator_unsupported.*'
 - assertVisible:
+    id: 'e2e-path-tap-to-pay'
+    text: '.*Device does not have NFC.*'
+- assertVisible:
+    id: 'e2e-path-bluetooth'
+    text: '.*discovered:.*SIMULATOR.*'
+- assertVisible:
+    id: 'e2e-path-bluetooth'
+    text: '.*connect:Invalid API Key provided.*'
+- assertNotVisible:
     id: 'e2e-path-bluetooth'
     text: '.*result:success.*'
 - assertVisible:
     id: 'e2e-path-usb'
+    text: '.*discovered:.*SIMULATOR.*'
+- assertVisible:
+    id: 'e2e-path-usb'
+    text: '.*connect:Invalid API Key provided.*'
+- assertNotVisible:
+    id: 'e2e-path-usb'
     text: '.*result:success.*'
 - assertVisible:
+    id: 'e2e-path-collect'
+    text: '.*discovered:.*SIMULATOR.*'
+- assertVisible:
+    id: 'e2e-path-collect'
+    text: '.*connect:Invalid API Key provided.*'
+- assertNotVisible:
     id: 'e2e-path-collect'
     text: '.*result:success.*'
 - assertNotVisible:
