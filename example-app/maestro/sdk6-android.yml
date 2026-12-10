@@ -13,7 +13,7 @@ appId: app.capgo.stripe.terminal
     timeout: 180000
 - extendedWaitUntil:
     visible: 'e2e-runner-finished'
-    timeout: 180000
+    timeout: 420000
 - assertVisible:
     id: 'e2e-path-init'
     text: '.*result:success.*'

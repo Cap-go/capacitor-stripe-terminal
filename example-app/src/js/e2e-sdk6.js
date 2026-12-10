@@ -35,6 +35,25 @@ class E2eConnectError extends Error {
   }
 }
 
+const CONNECT_TIMEOUT_MS = 90_000;
+
+const withTimeout = (promise, timeoutMs, label) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+
 const formatConnectFailureDetail = (discoveredReader, connectMessage) => {
   const discovered = discoveredReader
     ? `discovered:${compactDetail(discoveredReader)}`
@@ -161,11 +180,15 @@ const connectDiscoveredReader = async (typeLabel, locationId) => {
     readers[0].serialNumber ?? readers[0].id ?? 'simulated-reader';
 
   try {
-    await StripeTerminal.connectReader({
-      reader: readers[0],
-      locationId,
-      autoReconnectOnUnexpectedDisconnect: false,
-    });
+    await withTimeout(
+      StripeTerminal.connectReader({
+        reader: readers[0],
+        locationId,
+        autoReconnectOnUnexpectedDisconnect: false,
+      }),
+      CONNECT_TIMEOUT_MS,
+      'connectReader',
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new E2eConnectError(message, { discoveredReader, phase: 'connect' });
