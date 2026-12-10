@@ -93,6 +93,8 @@ jobs:
           echo "${HOME}/.maestro/bin" >> "${GITHUB_PATH}"
 
       - name: SDK 6 Maestro E2E on emulator
+        env:
+          SDK6_PROOF_DIR: ${{ github.workspace }}/maestro-proof-run
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -111,14 +113,12 @@ jobs:
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
       - name: Upload SDK 6 proof screenshots
-        if: always()
+        if: always() && hashFiles('maestro-proof-run/sdk6-proof-log.txt') != ''
         uses: actions/upload-artifact@v5
         with:
           name: sdk6-android-proof
-          path: |
-            docs/screenshots/pr-20/sdk6-proof-summary.png
-            docs/screenshots/pr-20/sdk6-proof-final.png
-            docs/screenshots/pr-20/sdk6-proof-log.txt
+          path: maestro-proof-run/
+          if-no-files-found: error
 
   publish_screenshots_branch:
     needs: maestro_android_e2e
@@ -128,17 +128,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out screenshots branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: Download proof artifacts
         uses: actions/download-artifact@v5
         continue-on-error: true
         with:
           name: sdk6-android-proof
           path: artifact
-
-      - name: Check out screenshots branch
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Publish PNGs to screenshots/pr-20
         env:

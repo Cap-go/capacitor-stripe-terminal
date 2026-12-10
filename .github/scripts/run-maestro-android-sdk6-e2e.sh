@@ -38,7 +38,8 @@ adb shell pm grant "$pkg" android.permission.BLUETOOTH_ADVERTISE 2>/dev/null || 
 
 adb shell input keyevent 82 || true
 
-screenshot_dir="$repo_root/docs/screenshots/pr-20"
+screenshot_dir="${SDK6_PROOF_DIR:-$repo_root/maestro-proof-run}"
+rm -rf "$screenshot_dir"
 mkdir -p "$screenshot_dir"
 
 png_unique_colors() {
@@ -49,12 +50,110 @@ import sys
 import zlib
 
 path = sys.argv[1]
+
+
+def paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def decode_scanlines(
+    raw: bytes, width: int, height: int, color_type: int, bit_depth: int
+) -> list[bytes]:
+    if bit_depth != 8:
+        return []
+    if color_type == 0:
+        bpp = 1
+    elif color_type == 2:
+        bpp = 3
+    elif color_type == 3:
+        bpp = 1
+    elif color_type == 4:
+        bpp = 2
+    elif color_type == 6:
+        bpp = 4
+    else:
+        return []
+
+    row_bytes = width * bpp
+    if row_bytes == 0 or height == 0:
+        return []
+
+    offset = 0
+    prior = bytes(row_bytes)
+    rows: list[bytes] = []
+    for _ in range(height):
+        if offset >= len(raw):
+            break
+        filt = raw[offset]
+        offset += 1
+        scan = raw[offset : offset + row_bytes]
+        offset += row_bytes
+        if len(scan) < row_bytes:
+            break
+        recon = bytearray(row_bytes)
+        for index in range(row_bytes):
+            raw_x = scan[index]
+            left = recon[index - bpp] if index >= bpp else 0
+            up = prior[index]
+            up_left = prior[index - bpp] if index >= bpp else 0
+            if filt == 0:
+                val = raw_x
+            elif filt == 1:
+                val = (raw_x + left) & 0xFF
+            elif filt == 2:
+                val = (raw_x + up) & 0xFF
+            elif filt == 3:
+                val = (raw_x + ((left + up) // 2)) & 0xFF
+            elif filt == 4:
+                val = (raw_x + paeth(left, up, up_left)) & 0xFF
+            else:
+                val = raw_x
+            recon[index] = val
+        rows.append(bytes(recon))
+        prior = bytes(recon)
+    return rows
+
+
+def rows_to_rgb_colors(rows: list[bytes], color_type: int, palette: bytes) -> set[tuple[int, int, int]]:
+    colors: set[tuple[int, int, int]] = set()
+    for row in rows:
+        if color_type == 2:
+            for index in range(0, len(row), 3):
+                colors.add((row[index], row[index + 1], row[index + 2]))
+        elif color_type == 6:
+            for index in range(0, len(row), 4):
+                colors.add((row[index], row[index + 1], row[index + 2]))
+        elif color_type == 0:
+            for value in row:
+                colors.add((value, value, value))
+        elif color_type == 3:
+            for value in row:
+                base = value * 3
+                if base + 2 < len(palette):
+                    colors.add((palette[base], palette[base + 1], palette[base + 2]))
+        elif color_type == 4:
+            for index in range(0, len(row), 2):
+                gray = row[index]
+                colors.add((gray, gray, gray))
+    return colors
+
+
 with open(path, "rb") as handle:
     if handle.read(8) != b"\x89PNG\r\n\x1a\n":
         print(0)
         sys.exit(0)
     width = height = None
-    data = b""
+    color_type = bit_depth = None
+    palette = b""
+    idat = b""
     while True:
         header = handle.read(8)
         if len(header) < 8:
@@ -62,24 +161,27 @@ with open(path, "rb") as handle:
         length, chunk_type = struct.unpack(">I4s", header)
         chunk = handle.read(length)
         handle.read(4)
-        if chunk_type == b"IHDR":
+        if chunk_type == b"IHDR" and len(chunk) >= 10:
             width, height = struct.unpack(">II", chunk[:8])
+            bit_depth = chunk[8]
+            color_type = chunk[9]
+        elif chunk_type == b"PLTE":
+            palette = chunk
         elif chunk_type == b"IDAT":
-            data += chunk
-    if width is None or height is None or not data:
-        print(0)
-        sys.exit(0)
-    raw = zlib.decompress(data)
-    colors = set()
-    stride = width * 3 + 1
-    offset = 0
-    for _ in range(height):
-        offset += 1
-        row = raw[offset : offset + width * 3]
-        offset += width * 3
-        for index in range(0, len(row), 3):
-            colors.add(row[index : index + 3])
-    print(len(colors))
+            idat += chunk
+
+if width is None or height is None or color_type is None or bit_depth is None or not idat:
+    print(0)
+    sys.exit(0)
+
+try:
+    raw = zlib.decompress(idat)
+except zlib.error:
+    print(0)
+    sys.exit(0)
+
+rows = decode_scanlines(raw, width, height, color_type, bit_depth)
+print(len(rows_to_rgb_colors(rows, color_type, palette)))
 PY
 }
 
