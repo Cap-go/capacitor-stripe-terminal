@@ -286,9 +286,14 @@ e2eStartButton?.addEventListener('click', () => {
 });
 
 if (import.meta.env.VITE_E2E_AUTOSTART === 'true') {
-  queueMicrotask(() => {
+  const startAutostart = () => {
     runSdk6AndroidProof().catch(() => {
       // Outcome is exposed on screen for Maestro.
     });
-  });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startAutostart, { once: true });
+  } else {
+    queueMicrotask(startAutostart);
+  }
 }

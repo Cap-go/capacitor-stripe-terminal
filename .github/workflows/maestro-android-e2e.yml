@@ -46,7 +46,7 @@ jobs:
           bun run build
           cd example-app
           bun install --frozen-lockfile
-          VITE_E2E_API_BASE="http://10.0.2.2:8787" VITE_E2E_AUTOSTART=true bun run build
+          VITE_E2E_API_BASE="http://127.0.0.1:8787" VITE_E2E_AUTOSTART=true bun run build
           bunx cap sync android
           cd android
           ./gradlew :app:assembleDebug --no-daemon -x test

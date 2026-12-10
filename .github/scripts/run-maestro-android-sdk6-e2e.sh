@@ -26,6 +26,7 @@ done
 curl -fsS "http://127.0.0.1:${E2E_API_PORT:-8787}/health" | tee /tmp/e2e-health.json
 
 adb wait-for-device
+adb reverse tcp:${E2E_API_PORT:-8787} tcp:${E2E_API_PORT:-8787}
 adb install -r "$apk_path"
 adb shell input keyevent 82 || true
 

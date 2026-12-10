@@ -10,8 +10,14 @@ const LOCAL_PAYMENT_INTENT_SECRET = 'pi_e2e_local_double_secret_not_from_stripe_
 
 const mode = stripeSecret ? 'stripe_api' : 'local_double';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
 const sendJson = (res, status, body) => {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.writeHead(status, { 'Content-Type': 'application/json', ...corsHeaders });
   res.end(JSON.stringify(body));
 };
 
@@ -58,6 +64,12 @@ const resolveLocationIdStripe = async () => {
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, corsHeaders);
+      res.end();
+      return;
+    }
+
     if (req.method === 'GET' && req.url === '/health') {
       sendJson(res, 200, {
         ok: true,
