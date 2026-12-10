@@ -151,21 +151,23 @@ class StripeTerminal(
 
     fun setSimulatorConfiguration(call: PluginCall) {
         try {
-            val updateString = call.getString("update", "NONE")
-            pendingTestReaderUpdate =
-                StripeTerminalSdkMappers.mapSimulateReaderUpdate(updateString)
-
             val simulatedCard =
                 StripeTerminalSdkMappers.mapSimulatedCardType(
                     call.getString("simulatedCard", "VISA")!!
                 )
 
-            Terminal.getInstance().simulatorConfiguration =
-                SimulatorConfiguration(
-                    simulatedCard,
-                    call.getLong("simulatedTipAmount", null),
-                    false
-                )
+            val update =
+                StripeTerminalSdkMappers.applySimulatorConfiguration(
+                    call.getString("update")
+                ) {
+                    Terminal.getInstance().simulatorConfiguration =
+                        SimulatorConfiguration(
+                            simulatedCard,
+                            call.getLong("simulatedTipAmount", null),
+                            false
+                        )
+                }
+            pendingTestReaderUpdate = update
 
             call.resolve()
         } catch (ex: Exception) {
@@ -430,7 +432,10 @@ class StripeTerminal(
                 true,
                 this.readerListener(),
                 null,
-                pendingTestReaderUpdate
+                StripeTerminalSdkMappers.testReaderUpdateForConnection(
+                    this.isTest,
+                    pendingTestReaderUpdate
+                )
             )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
@@ -457,7 +462,10 @@ class StripeTerminal(
                 autoReconnectOnUnexpectedDisconnect,
                 this.readerListener(),
                 null,
-                pendingTestReaderUpdate
+                StripeTerminalSdkMappers.testReaderUpdateForConnection(
+                    this.isTest,
+                    pendingTestReaderUpdate
+                )
             )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
