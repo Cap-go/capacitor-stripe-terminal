@@ -8,7 +8,8 @@ appId: app.capgo.stripe.terminal
     direction: DOWN
     timeout: 60000
 - extendedWaitUntil:
-    visible: '.*e2e-path-init result:success.*'
+    visible:
+      text: '.*e2e-path-init result:success.*'
     timeout: 180000
 - assertVisible:
     text: '.*e2e-path-tap-to-pay-ux result:success.*'

@@ -46,6 +46,8 @@ capture_proof_png() {
   adb shell wm dismiss-keyguard 2>/dev/null || true
   adb shell am start -n "${pkg}/app.capgo.stripe.terminal.MainActivity" >/dev/null 2>&1 || true
   sleep 2
+  adb shell input swipe 360 900 360 300 400 2>/dev/null || true
+  sleep 1
   adb shell screencap -p /sdcard/sdk6_capture.png
   adb pull /sdcard/sdk6_capture.png "$dest" >/dev/null
 }
