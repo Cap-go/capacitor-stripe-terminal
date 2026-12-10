@@ -31,6 +31,16 @@ class StripeTerminalSdkMappersTest {
     }
 
     @Test
+    fun defaultPendingTestReaderUpdate_matchesSdk56SimulatorDefault() {
+        val update = StripeTerminalSdkMappers.defaultPendingTestReaderUpdate()
+        assertNotNull(update)
+        assertEquals(
+            TestReaderUpdate.TestReaderUpdateType.AVAILABLE,
+            update!!.updateType
+        )
+    }
+
+    @Test
     fun applySimulatorConfiguration_omittedUpdateDefaultsToUpdateAvailable() {
         val update = StripeTerminalSdkMappers.applySimulatorConfiguration(null) {}
         assertNotNull(update)

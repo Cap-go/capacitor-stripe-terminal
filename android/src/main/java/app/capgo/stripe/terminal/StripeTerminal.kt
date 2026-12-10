@@ -85,7 +85,8 @@ class StripeTerminal(
     private var isTest: Boolean? = null
     private var terminalConnectType: TerminalConnectTypes? = null
     private var paymentIntentInstance: PaymentIntent? = null
-    private var pendingTestReaderUpdate: TestReaderUpdate? = null
+    private var pendingTestReaderUpdate: TestReaderUpdate? =
+        StripeTerminalSdkMappers.defaultPendingTestReaderUpdate()
 
     private val terminalMappers = TerminalMappers()
 

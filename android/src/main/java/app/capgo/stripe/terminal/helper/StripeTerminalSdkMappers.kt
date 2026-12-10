@@ -18,6 +18,9 @@ object StripeTerminalSdkMappers {
         return SimulatedCard(cardType)
     }
 
+    fun defaultPendingTestReaderUpdate(): TestReaderUpdate? =
+        mapSimulateReaderUpdate(DEFAULT_SIMULATOR_UPDATE)
+
     fun mapSimulateReaderUpdate(updateName: String?): TestReaderUpdate? {
         if (updateName == null) {
             return null
