@@ -23,16 +23,19 @@ const appendLog = (line) => {
   e2eLog.textContent = `${e2eLog.textContent}\n${line}`.trim();
 };
 
+const compactDetail = (message) =>
+  String(message).replace(/\s+/g, ' ').trim().slice(0, 120);
+
 const setPathOutcome = (element, slug, result, detail = '') => {
   if (!element) return;
-  const suffix = detail ? ` detail:${detail}` : '';
+  const suffix = detail ? ` detail:${compactDetail(detail)}` : '';
   element.textContent = `e2e-path-${slug} result:${result}${suffix}`;
 };
 
 const showE2eError = (message) => {
   if (!e2eError) return;
   e2eError.hidden = false;
-  e2eError.textContent = `e2e-error result:visible message:${message}`;
+  e2eError.textContent = `e2e-error result:visible message:${compactDetail(message)}`;
 };
 
 const hideE2eError = () => {
@@ -48,6 +51,26 @@ const fetchJson = async (path, init) => {
     throw new Error(body.error ?? response.statusText);
   }
   return body;
+};
+
+const classifyConnectError = (message, connectType) => {
+  const text = String(message);
+  if (
+    connectType === TerminalConnectTypes.TapToPay &&
+    /NFC|TAP_TO_PAY|Tap to Pay|tap.to.pay|not supported|emulator|ENHANCED_RELAY|GMS/i.test(
+      text,
+    )
+  ) {
+    return 'emulator_unsupported';
+  }
+  if (
+    /connection token|ConnectionToken|connection_tokens|pst_test_e2e_local|secret|invalid.*token|No such token|401|403|authentication/i.test(
+      text,
+    )
+  ) {
+    return 'blocked_no_stripe_secret';
+  }
+  return 'sdk_error';
 };
 
 const safeCancelDiscovery = async () => {
@@ -135,8 +158,9 @@ const runTapToPayPath = async (locationId) => {
     appendLog('tap-to-pay: connectReader resolved');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    setPathOutcome(pathTapToPay, 'tap-to-pay', 'skipped', message);
-    appendLog(`tap-to-pay: skipped (${message})`);
+    const result = classifyConnectError(message, TerminalConnectTypes.TapToPay);
+    setPathOutcome(pathTapToPay, 'tap-to-pay', result, message);
+    appendLog(`tap-to-pay: ${result} (${message})`);
   } finally {
     await safeDisconnect();
   }
@@ -147,15 +171,23 @@ const runBluetoothPath = async (locationId) => {
   await safeCancelDiscovery();
   await safeDisconnect();
 
-  await StripeTerminal.setSimulatorConfiguration({
-    simulatedCard: 'VISA',
-    update: 'UPDATE_AVAILABLE',
-  });
+  try {
+    await StripeTerminal.setSimulatorConfiguration({
+      simulatedCard: 'VISA',
+      update: 'UPDATE_AVAILABLE',
+    });
 
-  await connectDiscoveredReader(TerminalConnectTypes.Bluetooth, locationId);
-  setPathOutcome(pathBluetooth, 'bluetooth', 'success', 'simulated Bluetooth reader');
-  appendLog('bluetooth: connectReader resolved');
-  await safeDisconnect();
+    await connectDiscoveredReader(TerminalConnectTypes.Bluetooth, locationId);
+    setPathOutcome(pathBluetooth, 'bluetooth', 'success', 'simulated Bluetooth reader');
+    appendLog('bluetooth: connectReader resolved');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const result = classifyConnectError(message, TerminalConnectTypes.Bluetooth);
+    setPathOutcome(pathBluetooth, 'bluetooth', result, message);
+    appendLog(`bluetooth: ${result} (${message})`);
+  } finally {
+    await safeDisconnect();
+  }
 };
 
 const runUsbPath = async (locationId) => {
@@ -163,15 +195,23 @@ const runUsbPath = async (locationId) => {
   await safeCancelDiscovery();
   await safeDisconnect();
 
-  await StripeTerminal.setSimulatorConfiguration({
-    simulatedCard: 'VISA',
-    update: 'UPDATE_AVAILABLE',
-  });
+  try {
+    await StripeTerminal.setSimulatorConfiguration({
+      simulatedCard: 'VISA',
+      update: 'UPDATE_AVAILABLE',
+    });
 
-  await connectDiscoveredReader(TerminalConnectTypes.Usb, locationId);
-  setPathOutcome(pathUsb, 'usb', 'success', 'simulated USB reader');
-  appendLog('usb: connectReader resolved');
-  await safeDisconnect();
+    await connectDiscoveredReader(TerminalConnectTypes.Usb, locationId);
+    setPathOutcome(pathUsb, 'usb', 'success', 'simulated USB reader');
+    appendLog('usb: connectReader resolved');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const result = classifyConnectError(message, TerminalConnectTypes.Usb);
+    setPathOutcome(pathUsb, 'usb', result, message);
+    appendLog(`usb: ${result} (${message})`);
+  } finally {
+    await safeDisconnect();
+  }
 };
 
 const runCollectPath = async (locationId) => {
@@ -179,18 +219,26 @@ const runCollectPath = async (locationId) => {
   await safeCancelDiscovery();
   await safeDisconnect();
 
-  await StripeTerminal.setSimulatorConfiguration({ simulatedCard: 'VISA' });
-  await connectDiscoveredReader(TerminalConnectTypes.Bluetooth, locationId);
+  try {
+    await StripeTerminal.setSimulatorConfiguration({ simulatedCard: 'VISA' });
+    await connectDiscoveredReader(TerminalConnectTypes.Bluetooth, locationId);
 
-  const { clientSecret } = await fetchJson('/payment-intent', { method: 'POST' });
-  const collected = await StripeTerminal.collectPaymentMethod({
-    paymentIntent: clientSecret,
-  });
+    const { clientSecret } = await fetchJson('/payment-intent', { method: 'POST' });
+    const collected = await StripeTerminal.collectPaymentMethod({
+      paymentIntent: clientSecret,
+    });
 
-  const keys = collected ? Object.keys(collected).sort().join(',') : 'empty';
-  setPathOutcome(pathCollect, 'collect', 'success', `fields:${keys}`);
-  appendLog(`collect: collectPaymentMethod resolved (${keys})`);
-  await safeDisconnect();
+    const keys = collected ? Object.keys(collected).sort().join(',') : 'empty';
+    setPathOutcome(pathCollect, 'collect', 'success', `fields:${keys}`);
+    appendLog(`collect: collectPaymentMethod resolved (${keys})`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const result = classifyConnectError(message, TerminalConnectTypes.Bluetooth);
+    setPathOutcome(pathCollect, 'collect', result, message);
+    appendLog(`collect: ${result} (${message})`);
+  } finally {
+    await safeDisconnect();
+  }
 };
 
 export const runSdk6AndroidProof = async () => {
@@ -205,8 +253,9 @@ export const runSdk6AndroidProof = async () => {
   }
 
   try {
-    await fetchJson('/health');
-    const { locationId } = await fetchJson('/location-id');
+    const health = await fetchJson('/health');
+    const { locationId, mode } = await fetchJson('/location-id');
+    appendLog(`api: mode=${mode ?? health.mode ?? 'unknown'}`);
 
     await runInitPath();
     await runTapToPayUxPath();

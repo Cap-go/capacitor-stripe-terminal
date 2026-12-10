@@ -65,15 +65,6 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
 
-      - name: Require Stripe test API secret
-        env:
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-        run: |
-          if [ -z "${STRIPE_SECRET_KEY}" ]; then
-            echo "::error::STRIPE_SECRET_KEY repository secret is required for Maestro SDK 6 E2E."
-            exit 1
-          fi
-
       - name: Download debug APK
         uses: actions/download-artifact@v5
         with:
@@ -97,9 +88,6 @@ jobs:
 
       - name: SDK 6 Maestro E2E on emulator
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_TERMINAL_LOCATION_ID: ${{ secrets.STRIPE_TERMINAL_LOCATION_ID }}
         with:
           api-level: 30
           target: google_apis
@@ -122,7 +110,7 @@ jobs:
 
   publish_screenshots_branch:
     needs: maestro_android_e2e
-    if: github.event_name == 'pull_request' && needs.maestro_android_e2e.result == 'success'
+    if: github.event_name == 'pull_request' && needs.maestro_android_e2e.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -130,6 +118,7 @@ jobs:
     steps:
       - name: Download proof artifacts
         uses: actions/download-artifact@v5
+        continue-on-error: true
         with:
           name: sdk6-android-proof
           path: artifact

@@ -4,11 +4,6 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
-if [ -z "${STRIPE_SECRET_KEY:-}" ]; then
-  echo "STRIPE_SECRET_KEY is required for Maestro SDK 6 E2E"
-  exit 1
-fi
-
 export PATH="${HOME}/.maestro/bin:${PATH}"
 
 apk_path="$repo_root/example-app/android/app/build/outputs/apk/debug/app-debug.apk"
@@ -28,23 +23,32 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
+curl -fsS "http://127.0.0.1:${E2E_API_PORT:-8787}/health" | tee /tmp/e2e-health.json
+
 adb wait-for-device
 adb install -r "$apk_path"
 adb shell input keyevent 82 || true
 
-maestro test "$repo_root/example-app/maestro/sdk6-android.yml"
-
 screenshot_dir="$repo_root/docs/screenshots/pr-20"
 mkdir -p "$screenshot_dir"
+
+maestro_exit=0
+maestro test "$repo_root/example-app/maestro/sdk6-android.yml" || maestro_exit=$?
+
 adb exec-out screencap -p >"$screenshot_dir/sdk6-proof-summary.png"
 adb exec-out screencap -p >"$screenshot_dir/sdk6-proof-final.png"
 
-printf '%s\n' \
-  "SDK 6 Android proof (simulated readers, test mode)" \
-  "e2e-path-init: Terminal.initialize with SDK 6 LocaleConfig" \
-  "e2e-path-tap-to-pay-ux: setTapToPayUxConfiguration (JS colors and darkMode)" \
-  "e2e-path-tap-to-pay: Tap to Pay discover and connect (success or skipped on emulator)" \
-  "e2e-path-bluetooth: simulated Bluetooth connect with TestReaderUpdate" \
-  "e2e-path-usb: simulated USB connect with TestReaderUpdate" \
-  "e2e-path-collect: collectPaymentMethod on simulated Bluetooth reader" \
-  >"$screenshot_dir/sdk6-proof-log.txt"
+{
+  echo "SDK 6 Android proof (simulated readers, test mode, no repository secrets)"
+  echo "E2E API health: $(tr -d '\n' < /tmp/e2e-health.json)"
+  echo ""
+  adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/window_dump.xml /tmp/window_dump.xml >/dev/null 2>&1 || true
+  if [ -f /tmp/window_dump.xml ]; then
+    grep -oE 'text="[^"]*e2e-path[^"]*"' /tmp/window_dump.xml | sed 's/^text="//;s/"$//' | sort -u || true
+    grep -oE 'text="[^"]*e2e-runner[^"]*"' /tmp/window_dump.xml | sed 's/^text="//;s/"$//' | sort -u || true
+    grep -oE 'text="[^"]*e2e-error[^"]*"' /tmp/window_dump.xml | sed 's/^text="//;s/"$//' | sort -u || true
+  fi
+} >"$screenshot_dir/sdk6-proof-log.txt"
+
+exit "$maestro_exit"

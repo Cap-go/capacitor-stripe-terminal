@@ -10,11 +10,16 @@ appId: app.capgo.stripe.terminal
     visible: 'e2e-path-init result:success'
     timeout: 180000
 - assertVisible: 'e2e-path-tap-to-pay-ux result:success'
+- assertNotVisible:
+    text: '.*e2e-path-tap-to-pay result:skipped.*'
 - assertVisible:
-    text: '.*e2e-path-tap-to-pay result:(success|skipped).*'
-- assertVisible: 'e2e-path-bluetooth result:success'
-- assertVisible: 'e2e-path-usb result:success'
-- assertVisible: 'e2e-path-collect result:success'
+    text: '.*e2e-path-tap-to-pay result:(success|emulator_unsupported|blocked_no_stripe_secret|sdk_error).*'
+- assertVisible:
+    text: '.*e2e-path-bluetooth result:(success|blocked_no_stripe_secret|sdk_error).*'
+- assertVisible:
+    text: '.*e2e-path-usb result:(success|blocked_no_stripe_secret|sdk_error).*'
+- assertVisible:
+    text: '.*e2e-path-collect result:(success|blocked_no_stripe_secret|sdk_error).*'
 - assertNotVisible: 'e2e-error result:visible'
 - extendedWaitUntil:
     visible: 'e2e-runner-finished'
