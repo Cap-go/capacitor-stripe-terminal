@@ -125,20 +125,41 @@ const safeDisconnect = async () => {
   }
 };
 
+let tokenListenerRegistered = false;
+let terminalInitialized = false;
+let proofRunActive = false;
+
 const registerTokenListener = async () => {
+  if (tokenListenerRegistered) {
+    return;
+  }
   await StripeTerminal.addListener(
     TerminalEventsEnum.RequestedConnectionToken,
     async () => {
-      const { secret } = await fetchJson('/connection-token', { method: 'POST' });
-      await StripeTerminal.setConnectionToken({ token: secret });
+      try {
+        const { secret } = await fetchJson('/connection-token', { method: 'POST' });
+        await StripeTerminal.setConnectionToken({ token: secret });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        appendLog(`connection-token: failed (${message})`);
+        try {
+          await StripeTerminal.setConnectionToken({ token: '' });
+        } catch {
+          // Empty token settles the pending SDK callback as a failure.
+        }
+      }
     },
   );
+  tokenListenerRegistered = true;
 };
 
 const runInitPath = async () => {
   setPathOutcome(pathInit, 'init', 'running');
   await registerTokenListener();
-  await StripeTerminal.initialize({ isTest: true, tokenProviderEndpoint: '' });
+  if (!terminalInitialized) {
+    await StripeTerminal.initialize({ isTest: true, tokenProviderEndpoint: '' });
+    terminalInitialized = true;
+  }
   setPathOutcome(pathInit, 'init', 'success', 'Terminal.init with LocaleConfig');
   appendLog('init: Terminal.initialize resolved');
 };
@@ -314,6 +335,11 @@ export const runSdk6AndroidProof = async () => {
     showE2eError('SDK 6 proof runner requires Android');
     return;
   }
+  if (proofRunActive) {
+    appendLog('proof run already active');
+    return;
+  }
+  proofRunActive = true;
 
   hideE2eError();
   if (e2eRunnerReady) {
@@ -343,6 +369,8 @@ export const runSdk6AndroidProof = async () => {
       e2eRunnerReady.textContent = 'e2e-runner-failed';
     }
     throw error;
+  } finally {
+    proofRunActive = false;
   }
 };
 

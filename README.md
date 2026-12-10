@@ -100,7 +100,7 @@ Stripe SDK 6 renamed internal builder APIs from `colors` / `darkMode` to `colorS
 ### Other Android behavior changes with SDK 6
 
 - **`MODIFY_AUDIO_SETTINGS`**: required for Tap to Pay on Android SDK 6. The plugin manifest declares it; merge it in your app if you use a narrow manifest merge.
-- **`setSimulatorConfiguration({ update })`**: on Android, the `update` value is stored and applied on the **next Bluetooth or USB** connection in test mode (`TestReaderUpdate`). Simulated card and tip still use `Terminal.simulatorConfiguration`.
+- **`setSimulatorConfiguration({ update })`**: on Android, the `update` value is stored and applied on **every subsequent Bluetooth or USB** connection in test mode until another `setSimulatorConfiguration` call changes it (`TestReaderUpdate`). Simulated card and tip still use `Terminal.simulatorConfiguration`.
 
 ## Install
 
@@ -171,7 +171,7 @@ ext {
 }
 ```
 
-On Android, `setSimulatorConfiguration({ update })` stores the update scenario and applies it on the next **Bluetooth or USB** test-mode `connectReader`. Simulated card and tip settings still use `Terminal.simulatorConfiguration`. Stripe SDK 6 removed `SimulatorConfiguration.update`; see the [Stripe Android migration guide](https://docs.stripe.com/terminal/references/sdk-migration-guide?terminal-sdk-platform=android).
+On Android, `setSimulatorConfiguration({ update })` stores the update scenario and applies it on every subsequent **Bluetooth or USB** test-mode `connectReader` until another `setSimulatorConfiguration` call changes it. Simulated card and tip settings still use `Terminal.simulatorConfiguration`. Stripe SDK 6 removed `SimulatorConfiguration.update`; see the [Stripe Android migration guide](https://docs.stripe.com/terminal/references/sdk-migration-guide?terminal-sdk-platform=android).
 
 The plugin ships minimal consumer ProGuard rules. Broad `-keep` rules for Kotlin, OkHttp, or Gson in release builds usually come from merged **Stripe SDK** consumer ProGuard files (narrower in 6.0+), not from this package.
 
@@ -436,7 +436,7 @@ setSimulatorConfiguration(options: { update?: SimulateReaderUpdate; simulatedCar
 
 [*Stripe docs reference*](https://stripe.dev/stripe-terminal-android/external/com.stripe.stripeterminal.external.models/-simulator-configuration/index.html)
 
-On Android SDK 6+, `update` applies on the next Bluetooth or USB test-mode connect. Card and tip use `simulatorConfiguration`.
+On Android SDK 6+, `update` stays stored and applies on every subsequent Bluetooth or USB test-mode connect until another `setSimulatorConfiguration` call changes it. Card and tip use `simulatorConfiguration`.
 
 | Param         | Type                                                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1229,6 +1229,7 @@ Controls where the tap indicator appears on screen.
 | **`stripeM2`**         | <code>'stripeM2'</code>         |
 | **`stripeS700`**       | <code>'stripeS700'</code>       |
 | **`stripeS700DevKit`** | <code>'stripeS700Devkit'</code> |
+| **`stripeU200`**       | <code>'stripeU200'</code>       |
 | **`wiseCube`**         | <code>'wiseCube'</code>         |
 | **`wisePad3`**         | <code>'wisePad3'</code>         |
 | **`wisePosE`**         | <code>'wisePosE'</code>         |

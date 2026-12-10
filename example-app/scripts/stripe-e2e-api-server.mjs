@@ -136,6 +136,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, '0.0.0.0', () => {
+server.listen(port, '127.0.0.1', () => {
   console.log(`stripe-e2e-api-server listening on ${port} (mode=${mode})`);
 });
