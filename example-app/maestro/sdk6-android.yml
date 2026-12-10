@@ -2,6 +2,11 @@ appId: app.capgo.stripe.terminal
 ---
 - launchApp:
     clearState: true
+- scrollUntilVisible:
+    element:
+      text: '.*SDK 6 Android proof.*'
+    direction: DOWN
+    timeout: 60000
 - extendedWaitUntil:
     visible: 'e2e-runner-ready'
     timeout: 60000
