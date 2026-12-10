@@ -10,7 +10,9 @@ appId: app.capgo.stripe.terminal
 - extendedWaitUntil:
     visible: 'e2e-runner-ready'
     timeout: 60000
-- tapOn: 'Run SDK 6 Android proof'
+- extendedWaitUntil:
+    visible: 'e2e-runner-running'
+    timeout: 30000
 - extendedWaitUntil:
     visible: 'e2e-path-init result:success'
     timeout: 180000

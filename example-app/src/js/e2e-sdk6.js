@@ -284,3 +284,11 @@ e2eStartButton?.addEventListener('click', () => {
     // Outcome is exposed on screen for Maestro.
   });
 });
+
+if (import.meta.env.VITE_E2E_AUTOSTART === 'true') {
+  queueMicrotask(() => {
+    runSdk6AndroidProof().catch(() => {
+      // Outcome is exposed on screen for Maestro.
+    });
+  });
+}
