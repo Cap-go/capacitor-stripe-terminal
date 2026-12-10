@@ -107,7 +107,7 @@ jobs:
             echo "KVM device:"
             ls -la /dev/kvm || true
             sudo chmod 666 /dev/kvm || true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -skin 540x960
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
       - name: Upload SDK 6 proof screenshots

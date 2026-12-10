@@ -218,12 +218,19 @@ class StripeTerminal(
             return
         }
 
-        pendingDiscoverReadersCall = call
+        invalidatePendingDiscoverReadersCall()
+        cancelActiveDiscoveryQuietly()
+        val discoverCall = call
+        pendingDiscoverReadersCall = discoverCall
+        discoveredReadersList = ArrayList()
         discoveryCancelable = Terminal.getInstance()
             .discoverReaders(
                 config,
                 object : DiscoveryListener {
                     override fun onUpdateDiscoveredReaders(readers: List<Reader>) {
+                        if (pendingDiscoverReadersCall != discoverCall) {
+                            return
+                        }
                         discoveredReadersList = readers
                         val readersJSObject = readersToJsArray(readers)
                         if (readers.isNotEmpty()) {
@@ -235,33 +242,32 @@ class StripeTerminal(
                             TerminalEnumEvent.DiscoveredReaders.webEventName,
                             JSObject().put("readers", readersJSObject)
                         )
-                        if (readers.isEmpty()) {
-                            return
-                        }
-                        pendingDiscoverReadersCall?.let { pending ->
-                            pending.resolve(JSObject().put("readers", readersJSObject))
-                            pendingDiscoverReadersCall = null
-                        }
+                        resolveDiscoverReadersCall(discoverCall, readers)
                     }
                 },
                 object : Callback {
                     override fun onSuccess() {
                         Log.d(logTag, "Finished discovering readers")
-                        val readers =
-                            discoveredReadersList?.filterNotNull() ?: emptyList()
-                        val readersJSObject = readersToJsArray(readers)
-                        pendingDiscoverReadersCall?.let { pending ->
-                            pending.resolve(JSObject().put("readers", readersJSObject))
-                            pendingDiscoverReadersCall = null
+                        if (pendingDiscoverReadersCall != discoverCall) {
+                            return
                         }
+                        val readers =
+                            discoveredReadersList.filterNotNull()
+                        if (readers.isEmpty()) {
+                            discoverCall.reject("No readers discovered")
+                            pendingDiscoverReadersCall = null
+                            return
+                        }
+                        resolveDiscoverReadersCall(discoverCall, readers)
                     }
 
                     override fun onFailure(e: TerminalException) {
                         Log.d(logTag, e.localizedMessage)
-                        pendingDiscoverReadersCall?.let { pending ->
-                            pending.reject(e.localizedMessage, e)
-                            pendingDiscoverReadersCall = null
+                        if (pendingDiscoverReadersCall != discoverCall) {
+                            return
                         }
+                        discoverCall.reject(e.localizedMessage, e)
+                        pendingDiscoverReadersCall = null
                     }
                 }
             )
@@ -523,6 +529,7 @@ class StripeTerminal(
     }
 
     fun cancelDiscoverReaders(call: PluginCall) {
+        invalidatePendingDiscoverReadersCall()
         if (discoveryCancelable == null || discoveryCancelable!!.isCompleted) {
             discoveryCancelable = null
             call.resolve()
@@ -1012,6 +1019,37 @@ class StripeTerminal(
         } catch (ex: Exception) {
             call.reject(ex.message)
         }
+    }
+
+    private fun invalidatePendingDiscoverReadersCall() {
+        pendingDiscoverReadersCall = null
+    }
+
+    private fun cancelActiveDiscoveryQuietly() {
+        val activeDiscovery = discoveryCancelable
+        if (activeDiscovery == null || activeDiscovery.isCompleted) {
+            discoveryCancelable = null
+            return
+        }
+        discoveryCancelable = null
+        activeDiscovery.cancel(
+            object : Callback {
+                override fun onSuccess() {}
+
+                override fun onFailure(e: TerminalException) {
+                    Log.d(logTag, e.localizedMessage)
+                }
+            }
+        )
+    }
+
+    private fun resolveDiscoverReadersCall(discoverCall: PluginCall, readers: List<Reader>) {
+        if (pendingDiscoverReadersCall != discoverCall || readers.isEmpty()) {
+            return
+        }
+        val readersJSObject = readersToJsArray(readers)
+        discoverCall.resolve(JSObject().put("readers", readersJSObject))
+        pendingDiscoverReadersCall = null
     }
 
     private fun readersToJsArray(readers: List<Reader>): JSArray {

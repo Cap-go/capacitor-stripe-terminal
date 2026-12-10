@@ -9,22 +9,31 @@ appId: app.capgo.stripe.terminal
     timeout: 60000
 - extendedWaitUntil:
     visible:
-      text: '.*e2e-path-init result:success.*'
+      id: 'e2e-path-init'
     timeout: 180000
 - assertVisible:
-    text: '.*e2e-path-tap-to-pay-ux result:success.*'
+    id: 'e2e-path-init'
+    text: '.*result:success.*'
+- assertVisible:
+    id: 'e2e-path-tap-to-pay-ux'
+    text: '.*result:success.*'
 - assertNotVisible:
     text: '.*e2e-path-tap-to-pay result:skipped.*'
 - assertVisible:
-    text: '.*e2e-path-tap-to-pay result:success.*'
+    id: 'e2e-path-tap-to-pay'
+    text: '.*result:success.*'
 - assertVisible:
-    text: '.*e2e-path-bluetooth result:success.*'
+    id: 'e2e-path-bluetooth'
+    text: '.*result:success.*'
 - assertVisible:
-    text: '.*e2e-path-usb result:success.*'
+    id: 'e2e-path-usb'
+    text: '.*result:success.*'
 - assertVisible:
-    text: '.*e2e-path-collect result:success.*'
+    id: 'e2e-path-collect'
+    text: '.*result:success.*'
 - assertNotVisible:
-    text: '.*e2e-error result:visible.*'
+    id: 'e2e-error'
+    text: '.*result:visible.*'
 - extendedWaitUntil:
     visible: 'e2e-runner-finished'
     timeout: 120000

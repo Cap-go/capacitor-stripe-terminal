@@ -46,18 +46,37 @@ capture_proof_png() {
   adb shell wm dismiss-keyguard 2>/dev/null || true
   adb shell am start -n "${pkg}/app.capgo.stripe.terminal.MainActivity" >/dev/null 2>&1 || true
   sleep 2
-  adb shell input swipe 360 900 360 300 400 2>/dev/null || true
+  adb shell input swipe 180 500 180 200 400 2>/dev/null || true
   sleep 1
   adb shell screencap -p /sdcard/sdk6_capture.png
   adb pull /sdcard/sdk6_capture.png "$dest" >/dev/null
 }
 
+copy_maestro_screenshots() {
+  local dest_summary=$1
+  local dest_final=$2
+  local maestro_dir
+  maestro_dir=$(ls -td "${HOME}/.maestro/tests/"*/ 2>/dev/null | head -1 || true)
+  if [ -z "${maestro_dir}" ]; then
+    return 1
+  fi
+  mapfile -t shots < <(find "${maestro_dir}" -type f -name '*.png' | sort)
+  if [ "${#shots[@]}" -lt 1 ]; then
+    return 1
+  fi
+  cp "${shots[0]}" "$dest_summary"
+  cp "${shots[-1]}" "$dest_final"
+  return 0
+}
+
 maestro_exit=0
 maestro test "$repo_root/example-app/maestro/sdk6-android.yml" || maestro_exit=$?
 
-capture_proof_png "$screenshot_dir/sdk6-proof-summary.png"
-sleep 1
-capture_proof_png "$screenshot_dir/sdk6-proof-final.png"
+if ! copy_maestro_screenshots "$screenshot_dir/sdk6-proof-summary.png" "$screenshot_dir/sdk6-proof-final.png"; then
+  capture_proof_png "$screenshot_dir/sdk6-proof-summary.png"
+  sleep 1
+  capture_proof_png "$screenshot_dir/sdk6-proof-final.png"
+fi
 
 {
   echo "SDK 6 Android proof (simulated readers, test mode, no repository secrets)"
