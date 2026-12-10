@@ -28,6 +28,11 @@ appId: app.capgo.stripe.terminal
 - assertVisible:
     id: 'e2e-path-tap-to-pay'
     text: '.*Device does not have NFC.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-bluetooth'
+    direction: DOWN
+    timeout: 30000
 - assertVisible:
     id: 'e2e-path-bluetooth'
     text: '.*discovered:.*SIMULATOR.*'
