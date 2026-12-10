@@ -75,6 +75,33 @@ Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compil
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
+## Breaking changes (Android Stripe Terminal SDK 6.x)
+
+These apply when you use this plugin release with the default Android SDK **6.1.x** artifacts.
+
+### `collectPaymentMethod` resolve payload
+
+On Android, the SDK no longer exposes charge-only card-present fields on expanded `PaymentMethod` objects. This plugin no longer returns:
+
+- `emvAuthData`
+- `generatedCard`
+- `incrementalAuthorizationStatus`
+
+`brandProduct` may be present on the resolve object. iOS is unchanged.
+
+### Mobile reader payment interactions (Bluetooth and USB)
+
+Stripe Terminal Android SDK 6 requires `ReaderPaymentInteractionListener` for on-device payment interactions such as QR display and payment-method selection. This plugin still passes `null` for that listener on Bluetooth and USB `connectReader` calls. Flows that need those interactions can fail until the plugin exposes a handler API.
+
+### Tap to Pay UX configuration (JavaScript option names)
+
+Stripe SDK 6 renamed internal builder APIs from `colors` / `darkMode` to `colorScheme` / `theme`. **Callers keep using `colors` and `darkMode` in `setTapToPayUxConfiguration()`**; the Android plugin maps them to the SDK 6 names. No JavaScript rename is required.
+
+### Other Android behavior changes with SDK 6
+
+- **`MODIFY_AUDIO_SETTINGS`**: required for Tap to Pay on Android SDK 6. The plugin manifest declares it; merge it in your app if you use a narrow manifest merge.
+- **`setSimulatorConfiguration({ update })`**: on Android, the `update` value is stored and applied on the **next Bluetooth or USB** connection in test mode (`TestReaderUpdate`). Simulated card and tip still use `Terminal.simulatorConfiguration`.
+
 ## Install
 
 You can use our AI-Assisted Setup to install the plugin. Add the Capgo skills to your AI tool using the following command:

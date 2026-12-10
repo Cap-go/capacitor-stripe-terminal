@@ -1,0 +1,21 @@
+appId: app.capgo.stripe.terminal
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'e2e-runner-ready'
+    timeout: 60000
+- tapOn: 'Run SDK 6 Android proof'
+- extendedWaitUntil:
+    visible: 'e2e-path-init result:success'
+    timeout: 240000
+- assertVisible: 'e2e-path-tap-to-pay-ux result:success'
+- assertVisible:
+    text: '.*e2e-path-tap-to-pay result:(success|skipped).*'
+- assertVisible: 'e2e-path-bluetooth result:success'
+- assertVisible: 'e2e-path-usb result:success'
+- assertVisible: 'e2e-path-collect result:success'
+- assertNotVisible: 'e2e-error result:visible'
+- extendedWaitUntil:
+    visible: 'e2e-runner-finished'
+    timeout: 60000

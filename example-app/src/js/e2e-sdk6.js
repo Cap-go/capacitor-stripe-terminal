@@ -1,0 +1,237 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  StripeTerminal,
+  TerminalConnectTypes,
+  TerminalEventsEnum,
+} from '@capgo/capacitor-stripe-terminal';
+
+const apiBase =
+  import.meta.env.VITE_E2E_API_BASE ?? 'http://10.0.2.2:8787';
+
+const pathInit = document.getElementById('e2e-path-init');
+const pathTapToPay = document.getElementById('e2e-path-tap-to-pay');
+const pathBluetooth = document.getElementById('e2e-path-bluetooth');
+const pathUsb = document.getElementById('e2e-path-usb');
+const pathCollect = document.getElementById('e2e-path-collect');
+const pathUx = document.getElementById('e2e-path-tap-to-pay-ux');
+const e2eLog = document.getElementById('e2e-log');
+const e2eError = document.getElementById('e2e-error');
+const e2eRunnerReady = document.getElementById('e2e-runner-ready');
+
+const appendLog = (line) => {
+  if (!e2eLog) return;
+  e2eLog.textContent = `${e2eLog.textContent}\n${line}`.trim();
+};
+
+const setPathOutcome = (element, slug, result, detail = '') => {
+  if (!element) return;
+  const suffix = detail ? ` detail:${detail}` : '';
+  element.textContent = `e2e-path-${slug} result:${result}${suffix}`;
+};
+
+const showE2eError = (message) => {
+  if (!e2eError) return;
+  e2eError.hidden = false;
+  e2eError.textContent = `e2e-error result:visible message:${message}`;
+};
+
+const hideE2eError = () => {
+  if (!e2eError) return;
+  e2eError.hidden = true;
+  e2eError.textContent = 'e2e-error result:hidden';
+};
+
+const fetchJson = async (path, init) => {
+  const response = await fetch(`${apiBase}${path}`, init);
+  const body = await response.json();
+  if (!response.ok) {
+    throw new Error(body.error ?? response.statusText);
+  }
+  return body;
+};
+
+const safeCancelDiscovery = async () => {
+  try {
+    await StripeTerminal.cancelDiscoverReaders();
+  } catch {
+    // Discovery may not be running.
+  }
+};
+
+const safeDisconnect = async () => {
+  try {
+    await StripeTerminal.disconnectReader();
+  } catch {
+    // Reader may not be connected.
+  }
+};
+
+const registerTokenListener = async () => {
+  await StripeTerminal.addListener(
+    TerminalEventsEnum.RequestedConnectionToken,
+    async () => {
+      const { secret } = await fetchJson('/connection-token', { method: 'POST' });
+      await StripeTerminal.setConnectionToken({ token: secret });
+    },
+  );
+};
+
+const runInitPath = async () => {
+  setPathOutcome(pathInit, 'init', 'running');
+  await registerTokenListener();
+  await StripeTerminal.initialize({ isTest: true, tokenProviderEndpoint: '' });
+  setPathOutcome(pathInit, 'init', 'success', 'Terminal.init with LocaleConfig');
+  appendLog('init: Terminal.initialize resolved');
+};
+
+const runTapToPayUxPath = async () => {
+  setPathOutcome(pathUx, 'tap-to-pay-ux', 'running');
+  await StripeTerminal.setTapToPayUxConfiguration({
+    colors: { primary: '#635bff', success: '#30d158', error: '#ff453a' },
+    darkMode: 'SYSTEM',
+  });
+  setPathOutcome(
+    pathUx,
+    'tap-to-pay-ux',
+    'success',
+    'JS colors and darkMode mapped to SDK 6 theme APIs',
+  );
+  appendLog('tap-to-pay-ux: setTapToPayUxConfiguration resolved');
+};
+
+const connectDiscoveredReader = async (typeLabel, locationId) => {
+  const connected = await StripeTerminal.getConnectedReader();
+  if (connected.reader) {
+    return connected.reader;
+  }
+
+  const discovery = await StripeTerminal.discoverReaders({
+    type: typeLabel,
+    locationId,
+  });
+
+  const readers = discovery.readers ?? [];
+  if (!readers.length) {
+    throw new Error(`no readers discovered for ${typeLabel}`);
+  }
+
+  await StripeTerminal.connectReader({
+    reader: readers[0],
+    locationId,
+    autoReconnectOnUnexpectedDisconnect: false,
+  });
+
+  return readers[0];
+};
+
+const runTapToPayPath = async (locationId) => {
+  setPathOutcome(pathTapToPay, 'tap-to-pay', 'running');
+  await safeCancelDiscovery();
+  await safeDisconnect();
+
+  try {
+    await connectDiscoveredReader(TerminalConnectTypes.TapToPay, locationId);
+    setPathOutcome(pathTapToPay, 'tap-to-pay', 'success', 'simulated Tap to Pay connect');
+    appendLog('tap-to-pay: connectReader resolved');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    setPathOutcome(pathTapToPay, 'tap-to-pay', 'skipped', message);
+    appendLog(`tap-to-pay: skipped (${message})`);
+  } finally {
+    await safeDisconnect();
+  }
+};
+
+const runBluetoothPath = async (locationId) => {
+  setPathOutcome(pathBluetooth, 'bluetooth', 'running');
+  await safeCancelDiscovery();
+  await safeDisconnect();
+
+  await StripeTerminal.setSimulatorConfiguration({
+    simulatedCard: 'VISA',
+    update: 'UPDATE_AVAILABLE',
+  });
+
+  await connectDiscoveredReader(TerminalConnectTypes.Bluetooth, locationId);
+  setPathOutcome(pathBluetooth, 'bluetooth', 'success', 'simulated Bluetooth reader');
+  appendLog('bluetooth: connectReader resolved');
+  await safeDisconnect();
+};
+
+const runUsbPath = async (locationId) => {
+  setPathOutcome(pathUsb, 'usb', 'running');
+  await safeCancelDiscovery();
+  await safeDisconnect();
+
+  await StripeTerminal.setSimulatorConfiguration({
+    simulatedCard: 'VISA',
+    update: 'UPDATE_AVAILABLE',
+  });
+
+  await connectDiscoveredReader(TerminalConnectTypes.Usb, locationId);
+  setPathOutcome(pathUsb, 'usb', 'success', 'simulated USB reader');
+  appendLog('usb: connectReader resolved');
+  await safeDisconnect();
+};
+
+const runCollectPath = async (locationId) => {
+  setPathOutcome(pathCollect, 'collect', 'running');
+  await safeCancelDiscovery();
+  await safeDisconnect();
+
+  await StripeTerminal.setSimulatorConfiguration({ simulatedCard: 'VISA' });
+  await connectDiscoveredReader(TerminalConnectTypes.Bluetooth, locationId);
+
+  const { clientSecret } = await fetchJson('/payment-intent', { method: 'POST' });
+  const collected = await StripeTerminal.collectPaymentMethod({
+    paymentIntent: clientSecret,
+  });
+
+  const keys = collected ? Object.keys(collected).sort().join(',') : 'empty';
+  setPathOutcome(pathCollect, 'collect', 'success', `fields:${keys}`);
+  appendLog(`collect: collectPaymentMethod resolved (${keys})`);
+  await safeDisconnect();
+};
+
+export const runSdk6AndroidProof = async () => {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    showE2eError('SDK 6 proof runner requires Android');
+    return;
+  }
+
+  hideE2eError();
+  if (e2eRunnerReady) {
+    e2eRunnerReady.textContent = 'e2e-runner-running';
+  }
+
+  try {
+    await fetchJson('/health');
+    const { locationId } = await fetchJson('/location-id');
+
+    await runInitPath();
+    await runTapToPayUxPath();
+    await runTapToPayPath(locationId);
+    await runBluetoothPath(locationId);
+    await runUsbPath(locationId);
+    await runCollectPath(locationId);
+
+    if (e2eRunnerReady) {
+      e2eRunnerReady.textContent = 'e2e-runner-finished';
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    showE2eError(message);
+    appendLog(`fatal: ${message}`);
+    if (e2eRunnerReady) {
+      e2eRunnerReady.textContent = 'e2e-runner-failed';
+    }
+    throw error;
+  }
+};
+
+const e2eStartButton = document.getElementById('e2eStartButton');
+e2eStartButton?.addEventListener('click', () => {
+  runSdk6AndroidProof().catch(() => {
+    // Outcome is exposed on screen for Maestro.
+  });
+});

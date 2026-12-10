@@ -1,0 +1,102 @@
+name: Maestro Android SDK 6 E2E
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  maestro_android_e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - name: Install Maestro 2.12.1
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash -s -- 2.12.1
+          echo "${HOME}/.maestro/bin" >> "${GITHUB_PATH}"
+
+      - name: SDK 6 Maestro E2E on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_TERMINAL_LOCATION_ID: ${{ secrets.STRIPE_TERMINAL_LOCATION_ID }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
+
+      - name: Upload SDK 6 proof screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: sdk6-android-proof
+          path: |
+            docs/screenshots/pr-20/sdk6-proof-summary.png
+            docs/screenshots/pr-20/sdk6-proof-final.png
+            docs/screenshots/pr-20/sdk6-proof-log.txt
+
+  publish_screenshots_branch:
+    needs: maestro_android_e2e
+    if: github.event_name == 'pull_request' && needs.maestro_android_e2e.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download proof artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: sdk6-android-proof
+          path: artifact
+
+      - name: Check out screenshots branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Publish PNGs to screenshots/pr-20
+        env:
+          GIT_AUTHOR_NAME: TorichanCapgo
+          GIT_AUTHOR_EMAIL: 261763592+TorichanCapgo@users.noreply.github.com
+          GIT_COMMITTER_NAME: TorichanCapgo
+          GIT_COMMITTER_EMAIL: 261763592+TorichanCapgo@users.noreply.github.com
+        run: |
+          set -euo pipefail
+          git fetch origin screenshots/pr-20 || true
+          if git show-ref --verify --quiet refs/remotes/origin/screenshots/pr-20; then
+            git checkout screenshots/pr-20
+            git pull --ff-only origin screenshots/pr-20
+          else
+            git checkout -b screenshots/pr-20
+          fi
+          mkdir -p docs/screenshots/pr-20
+          cp artifact/* docs/screenshots/pr-20/
+          git add docs/screenshots/pr-20
+          if git diff --staged --quiet; then
+            echo "No screenshot changes to publish"
+            exit 0
+          fi
+          git commit -m "docs: SDK 6 Android proof screenshots for PR 20. Refs #19"
+          git push origin screenshots/pr-20
