@@ -34,6 +34,7 @@ adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION 2>/dev/null ||
 adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
 adb shell pm grant "$pkg" android.permission.BLUETOOTH_CONNECT 2>/dev/null || true
 adb shell pm grant "$pkg" android.permission.BLUETOOTH_SCAN 2>/dev/null || true
+adb shell pm grant "$pkg" android.permission.BLUETOOTH_ADVERTISE 2>/dev/null || true
 
 adb shell input keyevent 82 || true
 
