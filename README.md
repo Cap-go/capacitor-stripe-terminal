@@ -292,6 +292,15 @@ await StripeTerminal.setSimulatorConfiguration({ update: SimulateReaderUpdate.Up
 
 ## API
 
+<!-- capgo-related-plugins:start -->
+## Related Capgo Plugins
+
+### Related & complementary Capgo plugins
+
+- [`@capgo/capacitor-stripe-pay`](https://github.com/Cap-go/capacitor-stripe-pay) ([docs](https://capgo.app/docs/plugins/stripe-pay/)) — Stripe Terminal in-person payments via Bluetooth/USB card readers and Tap to Pay. Use for point-of-sale / in-person card readers alongside online checkout in `capacitor-stripe-pay`.
+
+<!-- capgo-related-plugins:end -->
+
 <docgen-index>
 
 * [`initialize(...)`](#initialize)
