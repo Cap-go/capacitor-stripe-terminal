@@ -14,7 +14,6 @@ import com.stripe.stripeterminal.external.callable.ConnectionTokenProvider
 import com.stripe.stripeterminal.external.models.ConnectionTokenException
 import org.json.JSONException
 import org.json.JSONObject
-import java.util.Objects
 
 class TokenProvider(
     protected var contextSupplier: Supplier<Context>,
@@ -61,11 +60,22 @@ class TokenProvider(
                             Log.d("TokenProvider", jsonObject.getString("secret"))
                             callback.onSuccess(jsonObject.getString("secret"))
                         } catch (e: JSONException) {
-                            callback.onFailure(ConnectionTokenException(Objects.requireNonNull(e.localizedMessage)))
-                            throw RuntimeException(e)
+                            callback.onFailure(
+                                ConnectionTokenException(
+                                    "Invalid connection token response: ${e.localizedMessage ?: "unparseable JSON"}",
+                                    e
+                                )
+                            )
                         }
                     },
-                    Response.ErrorListener { e -> throw RuntimeException(e) }
+                    Response.ErrorListener { e ->
+                        callback.onFailure(
+                            ConnectionTokenException(
+                                "Failed to fetch connection token: ${e.localizedMessage ?: e.javaClass.simpleName}",
+                                e
+                            )
+                        )
+                    }
                 ) {
                     //                @Override
                     //                protected Map<String,String> getParams(){

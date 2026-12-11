@@ -10,14 +10,29 @@ const LOCAL_PAYMENT_INTENT_SECRET = 'pi_e2e_local_double_secret_not_from_stripe_
 
 const mode = stripeSecret ? 'stripe_api' : 'local_double';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
+// The Capacitor Android WebView serves the proof app from https://localhost.
+const allowedOrigins = new Set(
+  (process.env.E2E_ALLOWED_ORIGINS ?? 'https://localhost')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
 
-const sendJson = (res, status, body) => {
-  res.writeHead(status, { 'Content-Type': 'application/json', ...corsHeaders });
+// Requests without an Origin header come from non-browser clients such as the CI health check.
+const isTrustedOrigin = (origin) => origin === undefined || allowedOrigins.has(origin);
+
+const corsHeadersFor = (origin) =>
+  origin === undefined
+    ? {}
+    : {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        Vary: 'Origin',
+      };
+
+const sendJsonFor = (res, status, body, origin) => {
+  res.writeHead(status, { 'Content-Type': 'application/json', ...corsHeadersFor(origin) });
   res.end(JSON.stringify(body));
 };
 
@@ -63,15 +78,22 @@ const resolveLocationIdStripe = async () => {
 };
 
 const server = http.createServer(async (req, res) => {
+  const origin = req.headers.origin;
+  if (!isTrustedOrigin(origin)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'untrusted_origin' }));
+    return;
+  }
+  const sendJson = (status, body) => sendJsonFor(res, status, body, origin);
   try {
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, corsHeaders);
+      res.writeHead(204, corsHeadersFor(origin));
       res.end();
       return;
     }
 
     if (req.method === 'GET' && req.url === '/health') {
-      sendJson(res, 200, {
+      sendJson(200, {
         ok: true,
         mode,
         stripeSecretConfigured: Boolean(stripeSecret),
@@ -86,20 +108,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/location-id') {
       if (mode === 'stripe_api') {
         const locationId = await resolveLocationIdStripe();
-        sendJson(res, 200, { locationId, mode });
+        sendJson(200, { locationId, mode });
         return;
       }
-      sendJson(res, 200, { locationId: LOCAL_LOCATION_ID, mode });
+      sendJson(200, { locationId: LOCAL_LOCATION_ID, mode });
       return;
     }
 
     if (req.method === 'POST' && req.url === '/connection-token') {
       if (mode === 'stripe_api') {
         const token = await stripePost('/terminal/connection_tokens', {});
-        sendJson(res, 200, { secret: token.secret, mode });
+        sendJson(200, { secret: token.secret, mode });
         return;
       }
-      sendJson(res, 200, { secret: LOCAL_CONNECTION_TOKEN, mode });
+      sendJson(200, { secret: LOCAL_CONNECTION_TOKEN, mode });
       return;
     }
 
@@ -112,7 +134,7 @@ const server = http.createServer(async (req, res) => {
           'payment_method_types[]': 'card_present',
           capture_method: 'manual',
         });
-        sendJson(res, 200, {
+        sendJson(200, {
           clientSecret: paymentIntent.client_secret,
           id: paymentIntent.id,
           locationId,
@@ -120,7 +142,7 @@ const server = http.createServer(async (req, res) => {
         });
         return;
       }
-      sendJson(res, 200, {
+      sendJson(200, {
         clientSecret: LOCAL_PAYMENT_INTENT_SECRET,
         id: 'pi_e2e_local_double',
         locationId: LOCAL_LOCATION_ID,
@@ -129,10 +151,10 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    sendJson(res, 404, { error: 'not_found' });
+    sendJson(404, { error: 'not_found' });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    sendJson(res, 500, { error: message });
+    sendJson(500, { error: message });
   }
 });
 

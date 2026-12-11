@@ -194,7 +194,11 @@ const runTapToPayUxPath = async () => {
 const connectDiscoveredReader = async (typeLabel, locationId) => {
   const connected = await StripeTerminal.getConnectedReader();
   if (connected.reader) {
-    return connected.reader;
+    // Each path must connect its own reader; a leftover connection would hide a failed cleanup.
+    const leftover = connected.reader.serialNumber ?? connected.reader.id ?? 'unknown';
+    throw new E2eConnectError(`reader still connected before ${typeLabel} connect: ${leftover}`, {
+      phase: 'cleanup',
+    });
   }
 
   const discovery = await StripeTerminal.discoverReaders({
