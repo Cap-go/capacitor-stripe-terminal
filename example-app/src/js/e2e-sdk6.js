@@ -88,8 +88,14 @@ const fetchJson = async (path, init) => {
   return body;
 };
 
+let backendMode = 'unknown';
+
 const classifyConnectError = (message, connectType) => {
   const text = String(message);
+  if (backendMode === 'local_double' && /Invalid API Key provided/i.test(text)) {
+    // Stripe rejects the local double connection token. A configured key failing this way stays sdk_error.
+    return 'blocked_no_stripe_secret';
+  }
   if (
     connectType === TerminalConnectTypes.TapToPay &&
     !/no readers discovered/i.test(text) &&
@@ -159,6 +165,12 @@ const runInitPath = async () => {
   if (!terminalInitialized) {
     await StripeTerminal.initialize({ isTest: true, tokenProviderEndpoint: '' });
     terminalInitialized = true;
+  }
+  const exampleInitializeButton = document.getElementById('initializeButton');
+  if (exampleInitializeButton) {
+    // The proof owns the token provider for this session; a second initializer would change its endpoint.
+    exampleInitializeButton.disabled = true;
+    exampleInitializeButton.title = 'Disabled: the SDK 6 proof initialized Terminal for this session.';
   }
   setPathOutcome(pathInit, 'init', 'success', 'Terminal.init with LocaleConfig');
   appendLog('init: Terminal.initialize resolved');
@@ -349,7 +361,8 @@ export const runSdk6AndroidProof = async () => {
   try {
     const health = await fetchJson('/health');
     const { locationId, mode } = await fetchJson('/location-id');
-    appendLog(`api: mode=${mode ?? health.mode ?? 'unknown'}`);
+    backendMode = mode ?? health.mode ?? 'unknown';
+    appendLog(`api: mode=${backendMode}`);
 
     await runInitPath();
     await runTapToPayUxPath();

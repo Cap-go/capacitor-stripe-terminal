@@ -18,9 +18,12 @@ import java.util.Objects
 
 class TokenProvider(
     protected var contextSupplier: Supplier<Context>,
-    protected val tokenProviderEndpoint: String,
+    tokenProviderEndpoint: String,
     protected var notifyListenersFunction: BiConsumer<String, JSObject>
 ) : ConnectionTokenProvider {
+    @Volatile
+    var tokenProviderEndpoint: String = tokenProviderEndpoint
+
     private var pendingCallback: ArrayList<ConnectionTokenCallback> = ArrayList()
 
     fun setConnectionToken(call: PluginCall) {

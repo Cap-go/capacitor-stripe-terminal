@@ -136,11 +136,19 @@ class StripeTerminal(
             }
         }
         val logLevel = LogLevel.VERBOSE
-        this.tokenProvider = TokenProvider(
-            this.contextSupplier,
-            call.getString("tokenProviderEndpoint", "")!!,
-            this.notifyListenersFunction
-        )
+        val tokenProviderEndpoint = call.getString("tokenProviderEndpoint", "")!!
+        val existingTokenProvider = this.tokenProvider
+        if (existingTokenProvider != null && isInitialized()) {
+            // The SDK keeps the provider from its first init, so update it in place
+            // instead of replacing it and stranding its pending token callbacks.
+            existingTokenProvider.tokenProviderEndpoint = tokenProviderEndpoint
+        } else {
+            this.tokenProvider = TokenProvider(
+                this.contextSupplier,
+                tokenProviderEndpoint,
+                this.notifyListenersFunction
+            )
+        }
         if (!isInitialized()) {
             init(
                 contextSupplier.get().applicationContext,

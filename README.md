@@ -490,12 +490,18 @@ cancelDiscoverReaders() => Promise<void>
 ### collectPaymentMethod(...)
 
 ```typescript
-collectPaymentMethod(options: { paymentIntent: string; }) => Promise<void>
+collectPaymentMethod(options: { paymentIntent: string; }) => Promise<CollectPaymentMethodResult | void>
 ```
+
+Collects a payment method for the given PaymentIntent client secret.
+Android resolves with card details when the SDK returns card-present data.
+iOS and web resolve without a payload.
 
 | Param         | Type                                    |
 | ------------- | --------------------------------------- |
 | **`options`** | <code>{ paymentIntent: string; }</code> |
+
+**Returns:** <code>Promise&lt;void | <a href="#collectpaymentmethodresult">CollectPaymentMethodResult</a>&gt;</code>
 
 --------------------
 
@@ -1095,6 +1101,25 @@ binary has no plugin version and every StripeTerminal method fails.
 | **`type`**                  | <code><a href="#terminalconnecttypes">TerminalConnectTypes</a></code> |                                                                                                                                                                                                                                                                                                                                                       |
 | **`locationId`**            | <code>string</code>                                                   |                                                                                                                                                                                                                                                                                                                                                       |
 | **`bluetoothScanWaitTime`** | <code>number</code>                                                   | Only applies to Bluetooth scan discovery (iOS only). During discovery, readers are reported via DiscoveryDelegate.didUpdateDiscoveredReaders. This timeout controls how long to wait before resolving the `discoverReaders` method with the current list. If this setting is not specified or is set to 0, the initial scan results will be returned. |
+
+
+#### CollectPaymentMethodResult
+
+Card-present details returned by `collectPaymentMethod` on Android.
+Every field is optional because the SDK omits values it does not have.
+
+| Prop                 | Type                 |
+| -------------------- | -------------------- |
+| **`brand`**          | <code>string</code>  |
+| **`brandProduct`**   | <code>string</code>  |
+| **`cardholderName`** | <code>string</code>  |
+| **`country`**        | <code>string</code>  |
+| **`expMonth`**       | <code>number</code>  |
+| **`expYear`**        | <code>number</code>  |
+| **`funding`**        | <code>string</code>  |
+| **`last4`**          | <code>string</code>  |
+| **`networks`**       | <code>unknown</code> |
+| **`readMethod`**     | <code>string</code>  |
 
 
 #### TapToPayUxConfiguration

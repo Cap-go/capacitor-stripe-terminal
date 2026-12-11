@@ -44,6 +44,9 @@ appId: app.capgo.stripe.terminal
 - assertVisible:
     id: 'e2e-path-bluetooth'
     text: '.*connect:Invalid API Key provided.*'
+- assertVisible:
+    id: 'e2e-path-bluetooth'
+    text: '.*result:blocked_no_stripe_secret.*'
 - assertNotVisible:
     id: 'e2e-path-bluetooth'
     text: '.*result:success.*'
@@ -58,6 +61,9 @@ appId: app.capgo.stripe.terminal
 - assertVisible:
     id: 'e2e-path-usb'
     text: '.*connect:Invalid API Key provided.*'
+- assertVisible:
+    id: 'e2e-path-usb'
+    text: '.*result:blocked_no_stripe_secret.*'
 - assertNotVisible:
     id: 'e2e-path-usb'
     text: '.*result:success.*'
@@ -72,6 +78,9 @@ appId: app.capgo.stripe.terminal
 - assertVisible:
     id: 'e2e-path-collect'
     text: '.*connect:Invalid API Key provided.*'
+- assertVisible:
+    id: 'e2e-path-collect'
+    text: '.*result:blocked_no_stripe_secret.*'
 - assertNotVisible:
     id: 'e2e-path-collect'
     text: '.*result:success.*'
