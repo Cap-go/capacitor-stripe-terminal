@@ -290,8 +290,6 @@ To implement updates, etc., we are facilitating an API to change the state of th
 await StripeTerminal.setSimulatorConfiguration({ update: SimulateReaderUpdate.UpdateAvailable })
 ```
 
-## API
-
 <!-- capgo-related-plugins:start -->
 ## Related Capgo Plugins
 
@@ -300,6 +298,8 @@ await StripeTerminal.setSimulatorConfiguration({ update: SimulateReaderUpdate.Up
 - [`@capgo/capacitor-stripe-pay`](https://github.com/Cap-go/capacitor-stripe-pay) ([docs](https://capgo.app/docs/plugins/stripe-pay/)) — Stripe Terminal in-person payments via Bluetooth/USB card readers and Tap to Pay. Use for point-of-sale / in-person card readers alongside online checkout in `capacitor-stripe-pay`.
 
 <!-- capgo-related-plugins:end -->
+
+## API
 
 <docgen-index>
 
