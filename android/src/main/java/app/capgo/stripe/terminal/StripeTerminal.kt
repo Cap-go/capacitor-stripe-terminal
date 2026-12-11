@@ -14,6 +14,7 @@ import androidx.core.util.Supplier
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PluginCall
+import app.capgo.stripe.terminal.helper.StripeTerminalSdkMappers
 import app.capgo.stripe.terminal.helper.TerminalMappers
 import app.capgo.stripe.terminal.models.Executor
 import com.google.android.gms.common.util.BiConsumer
@@ -32,7 +33,9 @@ import com.stripe.stripeterminal.external.callable.TapToPayReaderListener
 import com.stripe.stripeterminal.external.callable.TerminalListener
 import com.stripe.stripeterminal.external.callable.AppsOnDevicesListener
 import com.stripe.stripeterminal.external.models.BatteryStatus
-import com.stripe.stripeterminal.external.models.CardPresentDetails
+import com.stripe.stripeterminal.external.models.LocaleConfig
+import com.stripe.stripeterminal.external.models.PaymentMethod
+import com.stripe.stripeterminal.external.models.TapUseCase
 import com.stripe.stripeterminal.external.models.Cart
 import com.stripe.stripeterminal.external.models.CartLineItem
 import com.stripe.stripeterminal.external.models.CollectPaymentIntentConfiguration
@@ -47,8 +50,7 @@ import com.stripe.stripeterminal.external.models.ReaderDisplayMessage
 import com.stripe.stripeterminal.external.models.ReaderEvent
 import com.stripe.stripeterminal.external.models.ReaderInputOptions
 import com.stripe.stripeterminal.external.models.ReaderSoftwareUpdate
-import com.stripe.stripeterminal.external.models.SimulateReaderUpdate
-import com.stripe.stripeterminal.external.models.SimulatedCard
+import com.stripe.stripeterminal.external.models.TestReaderUpdate
 import com.stripe.stripeterminal.external.models.SimulatorConfiguration
 import com.stripe.stripeterminal.external.models.TapToPayUxConfiguration
 import com.stripe.stripeterminal.external.models.TerminalException
@@ -70,8 +72,16 @@ class StripeTerminal(
     pluginLogTag,
     "StripeTerminalExecutor"
 ) {
+    companion object {
+        const val DISCOVERY_SUPERSEDED_MESSAGE =
+            "Discovery superseded by a new discoverReaders call"
+        const val DISCOVERY_CANCELLED_MESSAGE = "Discovery cancelled"
+    }
+
     private var tokenProvider: TokenProvider? = null
     private var discoveryCancelable: Cancelable? = null
+    private var pendingDiscoverReadersCall: PluginCall? = null
+    private var activeDiscoverReadersCall: PluginCall? = null
     private var collectCancelable: Cancelable? = null
     private var installUpdateCancelable: Cancelable? = null
     private var cancelReaderConnectionCancellable: Cancelable? = null
@@ -83,6 +93,8 @@ class StripeTerminal(
     private var isTest: Boolean? = null
     private var terminalConnectType: TerminalConnectTypes? = null
     private var paymentIntentInstance: PaymentIntent? = null
+    private var pendingTestReaderUpdate: TestReaderUpdate? =
+        StripeTerminalSdkMappers.defaultPendingTestReaderUpdate()
 
     private val terminalMappers = TerminalMappers()
 
@@ -124,18 +136,27 @@ class StripeTerminal(
             }
         }
         val logLevel = LogLevel.VERBOSE
-        this.tokenProvider = TokenProvider(
-            this.contextSupplier,
-            call.getString("tokenProviderEndpoint", "")!!,
-            this.notifyListenersFunction
-        )
+        val tokenProviderEndpoint = call.getString("tokenProviderEndpoint", "")!!
+        val existingTokenProvider = this.tokenProvider
+        if (existingTokenProvider != null && isInitialized()) {
+            // The SDK keeps the provider from its first init, so update it in place
+            // instead of replacing it and stranding its pending token callbacks.
+            existingTokenProvider.tokenProviderEndpoint = tokenProviderEndpoint
+        } else {
+            this.tokenProvider = TokenProvider(
+                this.contextSupplier,
+                tokenProviderEndpoint,
+                this.notifyListenersFunction
+            )
+        }
         if (!isInitialized()) {
             init(
                 contextSupplier.get().applicationContext,
                 logLevel,
                 this.tokenProvider!!,
                 listener,
-                null // OfflineListener - not used in this implementation
+                null, // OfflineListener - not used in this implementation
+                LocaleConfig.CardLanguagePreferenceIfAvailable
             )
         }
         Terminal.getInstance()
@@ -147,17 +168,23 @@ class StripeTerminal(
 
     fun setSimulatorConfiguration(call: PluginCall) {
         try {
-            val updateString = call.getString("update", "UPDATE_AVAILABLE")
-            val simulateReaderUpdate = SimulateReaderUpdate.entries.find { it.name == updateString }
+            val simulatedCard =
+                StripeTerminalSdkMappers.mapSimulatedCardType(
+                    call.getString("simulatedCard", "VISA")!!
+                )
 
-            Terminal.getInstance()
-                .simulatorConfiguration = SimulatorConfiguration(
-                simulateReaderUpdate!!,
-                SimulatedCard(call.getString("simulatedCard", "VISA")!!),
-                call.getLong("simulatedTipAmount", null),
-                false
-            )
-
+            val update =
+                StripeTerminalSdkMappers.applySimulatorConfiguration(
+                    call.getString("update")
+                ) {
+                    Terminal.getInstance().simulatorConfiguration =
+                        SimulatorConfiguration(
+                            simulatedCard,
+                            call.getLong("simulatedTipAmount", null),
+                            false
+                        )
+                }
+            pendingTestReaderUpdate = update
 
             call.resolve()
         } catch (ex: Exception) {
@@ -206,33 +233,62 @@ class StripeTerminal(
             return
         }
 
+        invalidatePendingDiscoverReadersCall(DISCOVERY_SUPERSEDED_MESSAGE)
+        cancelActiveDiscoveryQuietly()
+        val discoverCall = call
+        pendingDiscoverReadersCall = discoverCall
+        activeDiscoverReadersCall = discoverCall
+        discoveredReadersList = ArrayList()
         discoveryCancelable = Terminal.getInstance()
             .discoverReaders(
                 config,
                 object : DiscoveryListener {
                     override fun onUpdateDiscoveredReaders(readers: List<Reader>) {
-                        Log.d(logTag, readers[0].serialNumber.toString())
+                        if (activeDiscoverReadersCall != discoverCall) {
+                            return
+                        }
                         discoveredReadersList = readers
-                        val readersJSObject = JSArray()
-
-                        val i = 0
-                        for (reader in discoveredReadersList) {
-                            readersJSObject.put(convertReaderInterface(reader).put("index", i.toString()))
+                        val readersJSObject = readersToJsArray(readers)
+                        if (readers.isNotEmpty()) {
+                            Log.d(logTag, readers[0].serialNumber.toString())
+                        } else {
+                            Log.d(logTag, "onUpdateDiscoveredReaders: empty list")
                         }
                         notifyListeners(
                             TerminalEnumEvent.DiscoveredReaders.webEventName,
                             JSObject().put("readers", readersJSObject)
                         )
-                        call.resolve(JSObject().put("readers", readersJSObject))
+                        resolveDiscoverReadersCall(discoverCall, readers)
                     }
                 },
                 object : Callback {
                     override fun onSuccess() {
                         Log.d(logTag, "Finished discovering readers")
+                        if (activeDiscoverReadersCall != discoverCall) {
+                            return
+                        }
+                        val readers =
+                            discoveredReadersList.filterNotNull()
+                        if (readers.isEmpty() && pendingDiscoverReadersCall == discoverCall) {
+                            discoverCall.reject("No readers discovered")
+                            pendingDiscoverReadersCall = null
+                            activeDiscoverReadersCall = null
+                            return
+                        }
+                        resolveDiscoverReadersCall(discoverCall, readers)
+                        activeDiscoverReadersCall = null
                     }
 
                     override fun onFailure(e: TerminalException) {
                         Log.d(logTag, e.localizedMessage)
+                        if (activeDiscoverReadersCall != discoverCall) {
+                            return
+                        }
+                        if (pendingDiscoverReadersCall == discoverCall) {
+                            discoverCall.reject(e.localizedMessage, e)
+                            pendingDiscoverReadersCall = null
+                        }
+                        activeDiscoverReadersCall = null
                     }
                 }
             )
@@ -304,11 +360,12 @@ class StripeTerminal(
             false
         )
 
-        val config: ConnectionConfiguration.TapToPayConnectionConfiguration = ConnectionConfiguration.TapToPayConnectionConfiguration(
-            this.locationId!!,
-            autoReconnectOnUnexpectedDisconnect,
-            this.tapToPayReaderListener
-        )
+        val config: ConnectionConfiguration.TapToPayConnectionConfiguration =
+            ConnectionConfiguration.TapToPayConnectionConfiguration(
+                TapUseCase.Pay(this.locationId!!),
+                autoReconnectOnUnexpectedDisconnect,
+                this.tapToPayReaderListener
+            )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
 
@@ -419,7 +476,12 @@ class StripeTerminal(
             ConnectionConfiguration.UsbConnectionConfiguration(
                 this.locationId!!,
                 true,
-                this.readerListener()
+                this.readerListener(),
+                null,
+                StripeTerminalSdkMappers.testReaderUpdateForConnection(
+                    this.isTest,
+                    pendingTestReaderUpdate
+                )
             )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
@@ -444,7 +506,12 @@ class StripeTerminal(
             ConnectionConfiguration.BluetoothConnectionConfiguration(
                 this.locationId!!,
                 autoReconnectOnUnexpectedDisconnect,
-                this.readerListener()
+                this.readerListener(),
+                null,
+                StripeTerminalSdkMappers.testReaderUpdateForConnection(
+                    this.isTest,
+                    pendingTestReaderUpdate
+                )
             )
         Terminal.getInstance().connectReader(foundReader, config, this.readerCallback(call))
     }
@@ -483,6 +550,8 @@ class StripeTerminal(
     }
 
     fun cancelDiscoverReaders(call: PluginCall) {
+        invalidatePendingDiscoverReadersCall(DISCOVERY_CANCELLED_MESSAGE)
+        activeDiscoverReadersCall = null
         if (discoveryCancelable == null || discoveryCancelable!!.isCompleted) {
             discoveryCancelable = null
             call.resolve()
@@ -582,28 +651,27 @@ class StripeTerminal(
                 notifyListeners(TerminalEnumEvent.CollectedPaymentIntent.webEventName, emptyObject)
 
                 val pm = paymentIntent.paymentMethod
-                var card: CardPresentDetails? = null
+                var card: PaymentMethod.CardPresent? = null
 
                 if (pm != null) {
                     card =
-                        if (pm.cardPresentDetails != null) pm.cardPresentDetails else pm.interacPresentDetails
+                        if (pm.cardPresentDetails != null) {
+                            pm.cardPresentDetails
+                        } else {
+                            pm.interacPresentDetails
+                        }
                 }
 
                 if (card != null) {
                     collectCall!!.resolve(
                         JSObject()
                             .put("brand", card.brand)
+                            .put("brandProduct", card.brandProduct)
                             .put("cardholderName", card.cardholderName)
                             .put("country", card.country)
-                            .put("emvAuthData", card.emvAuthData)
                             .put("expMonth", card.expMonth)
                             .put("expYear", card.expYear)
                             .put("funding", card.funding)
-                            .put("generatedCard", card.generatedCard)
-                            .put(
-                                "incrementalAuthorizationStatus",
-                                card.incrementalAuthorizationStatus
-                            )
                             .put("last4", card.last4)
                             .put("networks", card.networks)
                             .put("readMethod", card.readMethod)
@@ -927,17 +995,16 @@ class StripeTerminal(
                 colorsObj.getString("primary")?.let { colorSchemeBuilder.primary(parseColor(it)) }
                 colorsObj.getString("success")?.let { colorSchemeBuilder.success(parseColor(it)) }
                 colorsObj.getString("error")?.let { colorSchemeBuilder.error(parseColor(it)) }
-                builder.colors(colorSchemeBuilder.build())
+                builder.colorScheme(colorSchemeBuilder.build())
             }
 
-            // Parse dark mode
             call.getString("darkMode")?.let { darkModeStr ->
-                val darkMode = when (darkModeStr) {
-                    "DARK" -> TapToPayUxConfiguration.DarkMode.DARK
-                    "LIGHT" -> TapToPayUxConfiguration.DarkMode.LIGHT
-                    else -> TapToPayUxConfiguration.DarkMode.SYSTEM
+                val theme = when (darkModeStr) {
+                    "DARK" -> TapToPayUxConfiguration.Theme.DARK
+                    "LIGHT" -> TapToPayUxConfiguration.Theme.LIGHT
+                    else -> TapToPayUxConfiguration.Theme.SYSTEM
                 }
-                builder.darkMode(darkMode)
+                builder.theme(theme)
             }
 
             // TODO: Tap zone support requires Stripe Terminal SDK v5+
@@ -974,6 +1041,49 @@ class StripeTerminal(
         } catch (ex: Exception) {
             call.reject(ex.message)
         }
+    }
+
+    private fun invalidatePendingDiscoverReadersCall(rejectMessage: String? = null) {
+        val stale = pendingDiscoverReadersCall ?: return
+        pendingDiscoverReadersCall = null
+        if (rejectMessage != null) {
+            stale.reject(rejectMessage)
+        }
+    }
+
+    private fun cancelActiveDiscoveryQuietly() {
+        val activeDiscovery = discoveryCancelable
+        if (activeDiscovery == null || activeDiscovery.isCompleted) {
+            discoveryCancelable = null
+            return
+        }
+        discoveryCancelable = null
+        activeDiscovery.cancel(
+            object : Callback {
+                override fun onSuccess() {}
+
+                override fun onFailure(e: TerminalException) {
+                    Log.d(logTag, e.localizedMessage)
+                }
+            }
+        )
+    }
+
+    private fun resolveDiscoverReadersCall(discoverCall: PluginCall, readers: List<Reader>) {
+        if (pendingDiscoverReadersCall != discoverCall || readers.isEmpty()) {
+            return
+        }
+        val readersJSObject = readersToJsArray(readers)
+        discoverCall.resolve(JSObject().put("readers", readersJSObject))
+        pendingDiscoverReadersCall = null
+    }
+
+    private fun readersToJsArray(readers: List<Reader>): JSArray {
+        val readersJSObject = JSArray()
+        readers.forEachIndexed { index, reader ->
+            readersJSObject.put(convertReaderInterface(reader).put("index", index.toString()))
+        }
+        return readersJSObject
     }
 
     private fun parseColor(colorStr: String): TapToPayUxConfiguration.Color {

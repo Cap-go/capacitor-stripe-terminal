@@ -1,0 +1,176 @@
+name: Maestro Android SDK 6 E2E
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_e2e_apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-maestro-gradle-${{ hashFiles('**/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle', 'example-app/android/**/*.gradle') }}
+          restore-keys: |
+            ${{ runner.os }}-maestro-gradle-
+
+      - name: Build plugin and example debug APK
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run build
+          cd example-app
+          bun install --frozen-lockfile
+          VITE_E2E_API_BASE="http://127.0.0.1:8787" VITE_E2E_AUTOSTART=true bun run build
+          bunx cap sync android
+          cd android
+          ./gradlew :app:assembleDebug --no-daemon -x test
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: sdk6-example-debug-apk
+          path: example-app/android/app/build/outputs/apk/debug/app-debug.apk
+
+  maestro_android_e2e:
+    needs: build_e2e_apk
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Download debug APK
+        uses: actions/download-artifact@v5
+        with:
+          name: sdk6-example-debug-apk
+          path: apk
+
+      - name: Stage APK for emulator script
+        run: |
+          mkdir -p example-app/android/app/build/outputs/apk/debug
+          cp apk/app-debug.apk example-app/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+
+      - name: Setup Java 21 for Maestro 2.x
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - name: Install Maestro 2.12.1
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | MAESTRO_VERSION=2.12.1 bash
+          echo "${HOME}/.maestro/bin" >> "${GITHUB_PATH}"
+
+      - name: SDK 6 Maestro E2E on emulator
+        env:
+          SDK6_PROOF_DIR: ${{ github.workspace }}/maestro-proof-run
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          arch: x86_64
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 300
+          ram-size: 4096M
+          cores: 2
+          pre-emulator-launch-script: |
+            echo "KVM device:"
+            ls -la /dev/kvm || true
+            sudo chmod 666 /dev/kvm || true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader -noaudio -no-boot-anim -skin 540x960 -feature NFC
+          script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
+
+      - name: Upload SDK 6 proof screenshots
+        if: always() && hashFiles('maestro-proof-run/**') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: sdk6-android-proof
+          path: maestro-proof-run/
+          if-no-files-found: error
+
+  publish_screenshots_branch:
+    needs: maestro_android_e2e
+    if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.maestro_android_e2e.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: publish-screenshots-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Check out screenshots branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download proof artifacts
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: sdk6-android-proof
+          path: artifact
+
+      - name: Publish PNGs to the PR screenshots branch
+        env:
+          GIT_AUTHOR_NAME: TorichanCapgo
+          GIT_AUTHOR_EMAIL: 261763592+TorichanCapgo@users.noreply.github.com
+          GIT_COMMITTER_NAME: TorichanCapgo
+          GIT_COMMITTER_EMAIL: 261763592+TorichanCapgo@users.noreply.github.com
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          branch="screenshots/pr-${PR_NUMBER}"
+          proof_dir="docs/screenshots/pr-${PR_NUMBER}"
+          if [ ! -f artifact/sdk6-proof-final.png ]; then
+            echo "No proof artifacts to publish"
+            exit 0
+          fi
+          git fetch origin "$branch" || true
+          if git show-ref --verify --quiet "refs/remotes/origin/${branch}"; then
+            git checkout "$branch"
+            git pull --ff-only origin "$branch"
+          else
+            git checkout -b "$branch"
+          fi
+          mkdir -p "$proof_dir"
+          cp artifact/* "${proof_dir}/"
+          git add "$proof_dir"
+          if git diff --staged --quiet; then
+            echo "No screenshot changes to publish"
+            exit 0
+          fi
+          git commit -m "docs: SDK 6 Android proof screenshots for PR ${PR_NUMBER}"
+          git push origin "$branch"

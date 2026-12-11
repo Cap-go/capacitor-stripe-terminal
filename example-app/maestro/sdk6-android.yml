@@ -1,0 +1,101 @@
+appId: app.capgo.stripe.terminal
+---
+- launchApp:
+    clearState: true
+- scrollUntilVisible:
+    element:
+      text: '.*SDK 6 Android proof.*'
+    direction: DOWN
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: 'e2e-path-init'
+    timeout: 180000
+- extendedWaitUntil:
+    visible: 'e2e-runner-finished'
+    timeout: 420000
+- assertVisible:
+    id: 'e2e-path-init'
+    text: '.*result:success.*'
+- assertVisible:
+    id: 'e2e-path-tap-to-pay-ux'
+    text: '.*result:success.*'
+- assertNotVisible:
+    text: '.*e2e-path-tap-to-pay result:skipped.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-tap-to-pay'
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: 'e2e-path-tap-to-pay'
+    text: '.*result:emulator_unsupported.*'
+- assertVisible:
+    id: 'e2e-path-tap-to-pay'
+    text: '.*Device does not have NFC.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-bluetooth'
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: 'e2e-path-bluetooth'
+    text: '.*discovered:.*SIMULATOR.*'
+- assertVisible:
+    id: 'e2e-path-bluetooth'
+    text: '.*connect:Invalid API Key provided.*'
+- assertVisible:
+    id: 'e2e-path-bluetooth'
+    text: '.*result:blocked_no_stripe_secret.*'
+- assertNotVisible:
+    id: 'e2e-path-bluetooth'
+    text: '.*result:success.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-usb'
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: 'e2e-path-usb'
+    text: '.*discovered:.*SIMULATOR.*'
+- assertVisible:
+    id: 'e2e-path-usb'
+    text: '.*connect:Invalid API Key provided.*'
+- assertVisible:
+    id: 'e2e-path-usb'
+    text: '.*result:blocked_no_stripe_secret.*'
+- assertNotVisible:
+    id: 'e2e-path-usb'
+    text: '.*result:success.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-collect'
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: 'e2e-path-collect'
+    text: '.*discovered:.*SIMULATOR.*'
+- assertVisible:
+    id: 'e2e-path-collect'
+    text: '.*connect:Invalid API Key provided.*'
+- assertVisible:
+    id: 'e2e-path-collect'
+    text: '.*result:blocked_no_stripe_secret.*'
+- assertNotVisible:
+    id: 'e2e-path-collect'
+    text: '.*result:success.*'
+- assertNotVisible:
+    id: 'e2e-error'
+    text: '.*result:visible.*'
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-init'
+    direction: UP
+    timeout: 30000
+- takeScreenshot: sdk6-proof-summary
+- scrollUntilVisible:
+    element:
+      id: 'e2e-path-collect'
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: sdk6-proof-final
