@@ -218,8 +218,8 @@ copy_maestro_screenshots() {
   local dest_summary=$1
   local dest_final=$2
   local maestro_dir
-  maestro_dir=$(ls -td "${HOME}/.maestro/tests/"*/ 2>/dev/null | head -1 || true)
-  if [ -z "${maestro_dir}" ]; then
+  maestro_dir=$(ls -td "${maestro_output_dir}"/*/ "${maestro_output_dir}" 2>/dev/null | head -1 || true)
+  if [ -z "${maestro_dir}" ] || [ -z "$(find "${maestro_output_dir}" -type f -name '*.png' -print -quit 2>/dev/null)" ]; then
     return 1
   fi
   local named_final="${maestro_dir}/sdk6-proof-final.png"
@@ -243,21 +243,29 @@ copy_maestro_screenshots() {
   png_is_usable_proof "$dest_final" && png_is_usable_proof "$dest_summary"
 }
 
+maestro_output_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/maestro-sdk6-XXXXXX")
 maestro_exit=0
-maestro test "$repo_root/example-app/maestro/sdk6-android.yml" || maestro_exit=$?
+(cd "$maestro_output_dir" && maestro test --test-output-dir "$maestro_output_dir" "$repo_root/example-app/maestro/sdk6-android.yml") || maestro_exit=$?
 
 if ! copy_maestro_screenshots "$screenshot_dir/sdk6-proof-summary.png" "$screenshot_dir/sdk6-proof-final.png"; then
-  capture_proof_png "$screenshot_dir/sdk6-proof-summary.png"
+  capture_proof_png "$screenshot_dir/sdk6-proof-summary.png" || echo "Fallback summary screencap failed"
   sleep 1
-  capture_proof_png "$screenshot_dir/sdk6-proof-final.png"
+  capture_proof_png "$screenshot_dir/sdk6-proof-final.png" || echo "Fallback final screencap failed"
 fi
 
-if ! png_is_usable_proof "$screenshot_dir/sdk6-proof-final.png"; then
+if ! png_is_usable_proof "$screenshot_dir/sdk6-proof-final.png" || ! png_is_usable_proof "$screenshot_dir/sdk6-proof-summary.png"; then
   echo "Proof PNG still looks flat/black; retrying screencap after UI settle"
   sleep 2
-  capture_proof_png "$screenshot_dir/sdk6-proof-final.png"
-  capture_proof_png "$screenshot_dir/sdk6-proof-summary.png"
+  capture_proof_png "$screenshot_dir/sdk6-proof-final.png" || echo "Retry final screencap failed"
+  capture_proof_png "$screenshot_dir/sdk6-proof-summary.png" || echo "Retry summary screencap failed"
 fi
+
+unusable_proof_pngs=()
+for shot in "$screenshot_dir/sdk6-proof-summary.png" "$screenshot_dir/sdk6-proof-final.png"; do
+  if [ ! -s "$shot" ] || ! png_is_usable_proof "$shot"; then
+    unusable_proof_pngs+=("$(basename "$shot")")
+  fi
+done
 
 {
   echo "SDK 6 Android proof (simulated readers, test mode, no repository secrets)"
@@ -281,9 +289,23 @@ fi
       echo "$(basename "$shot"): $(png_unique_colors "$shot") unique RGB colors, $(stat -c%s "$shot") bytes"
     fi
   done
+  if [ "${#unusable_proof_pngs[@]}" -gt 0 ]; then
+    echo "unusable proof PNG: ${unusable_proof_pngs[*]}"
+  else
+    echo "proof PNG validation: both usable"
+  fi
   echo ""
   echo "--- logcat (Stripe Terminal, last 200 lines) ---"
-  adb logcat -d | grep -iE 'StripeTerminal|TokenProvider|stripeterminal|CapgoStripeTerminal|discoverReaders|ConnectionToken|NFC|TtpAdapter' | tail -200 || true
+  adb logcat -d | grep -iE 'StripeTerminal|TokenProvider|stripeterminal|CapgoStripeTerminal|discoverReaders|ConnectionToken|NFC|TtpAdapter' \
+    | sed -E 's/("(token|secret|clientSecret|paymentIntent)" *: *")[^"]*"/\1[REDACTED]"/g; s/\b(pst|pi|seti|sk|rk)_(test|live)_[A-Za-z0-9_]+/\1_\2_[REDACTED]/g' \
+    | tail -200 || true
 } >"$screenshot_dir/sdk6-proof-log.txt"
 
-exit "$maestro_exit"
+if [ "$maestro_exit" -ne 0 ]; then
+  exit "$maestro_exit"
+fi
+if [ "${#unusable_proof_pngs[@]}" -gt 0 ]; then
+  echo "Unusable proof PNG after retries: ${unusable_proof_pngs[*]}" >&2
+  exit 1
+fi
+exit 0

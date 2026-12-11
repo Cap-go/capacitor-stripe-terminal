@@ -89,7 +89,7 @@ jobs:
 
       - name: Install Maestro 2.12.1
         run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash -s -- 2.12.1
+          curl -fsSL "https://get.maestro.mobile.dev" | MAESTRO_VERSION=2.12.1 bash
           echo "${HOME}/.maestro/bin" >> "${GITHUB_PATH}"
 
       - name: SDK 6 Maestro E2E on emulator
@@ -113,7 +113,7 @@ jobs:
           script: bash .github/scripts/run-maestro-android-sdk6-e2e.sh
 
       - name: Upload SDK 6 proof screenshots
-        if: always() && hashFiles('maestro-proof-run/sdk6-proof-log.txt') != ''
+        if: always() && hashFiles('maestro-proof-run/**') != ''
         uses: actions/upload-artifact@v5
         with:
           name: sdk6-android-proof
@@ -122,9 +122,12 @@ jobs:
 
   publish_screenshots_branch:
     needs: maestro_android_e2e
-    if: github.event_name == 'pull_request' && needs.maestro_android_e2e.result != 'cancelled'
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.maestro_android_e2e.result != 'cancelled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: publish-screenshots-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -140,31 +143,34 @@ jobs:
           name: sdk6-android-proof
           path: artifact
 
-      - name: Publish PNGs to screenshots/pr-20
+      - name: Publish PNGs to the PR screenshots branch
         env:
           GIT_AUTHOR_NAME: TorichanCapgo
           GIT_AUTHOR_EMAIL: 261763592+TorichanCapgo@users.noreply.github.com
           GIT_COMMITTER_NAME: TorichanCapgo
           GIT_COMMITTER_EMAIL: 261763592+TorichanCapgo@users.noreply.github.com
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+          branch="screenshots/pr-${PR_NUMBER}"
+          proof_dir="docs/screenshots/pr-${PR_NUMBER}"
           if [ ! -f artifact/sdk6-proof-final.png ]; then
             echo "No proof artifacts to publish"
             exit 0
           fi
-          git fetch origin screenshots/pr-20 || true
-          if git show-ref --verify --quiet refs/remotes/origin/screenshots/pr-20; then
-            git checkout screenshots/pr-20
-            git pull --ff-only origin screenshots/pr-20
+          git fetch origin "$branch" || true
+          if git show-ref --verify --quiet "refs/remotes/origin/${branch}"; then
+            git checkout "$branch"
+            git pull --ff-only origin "$branch"
           else
-            git checkout -b screenshots/pr-20
+            git checkout -b "$branch"
           fi
-          mkdir -p docs/screenshots/pr-20
-          cp artifact/* docs/screenshots/pr-20/
-          git add docs/screenshots/pr-20
+          mkdir -p "$proof_dir"
+          cp artifact/* "${proof_dir}/"
+          git add "$proof_dir"
           if git diff --staged --quiet; then
             echo "No screenshot changes to publish"
             exit 0
           fi
-          git commit -m "docs: SDK 6 Android proof screenshots for PR 20. Refs #19"
-          git push origin screenshots/pr-20
+          git commit -m "docs: SDK 6 Android proof screenshots for PR ${PR_NUMBER}"
+          git push origin "$branch"
