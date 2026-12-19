@@ -59,7 +59,22 @@
         <p id="statusLine">Status: Idle</p>
         <pre id="outputLog">Awaiting interaction.</pre>
       </section>
+
+      <section id="e2eSection">
+        <h2>SDK 6 Android proof (simulated readers)</h2>
+        <p id="e2e-runner-ready">e2e-runner-ready</p>
+        <button id="e2eStartButton" type="button">Run SDK 6 Android proof</button>
+        <p id="e2e-path-init">e2e-path-init result:pending</p>
+        <p id="e2e-path-tap-to-pay-ux">e2e-path-tap-to-pay-ux result:pending</p>
+        <p id="e2e-path-tap-to-pay">e2e-path-tap-to-pay result:pending</p>
+        <p id="e2e-path-bluetooth">e2e-path-bluetooth result:pending</p>
+        <p id="e2e-path-usb">e2e-path-usb result:pending</p>
+        <p id="e2e-path-collect">e2e-path-collect result:pending</p>
+        <pre id="e2e-log">e2e-log:</pre>
+        <p id="e2e-error" hidden>e2e-error result:hidden</p>
+      </section>
     </main>
     <script src="./js/example.js" type="module"></script>
+    <script src="./js/e2e-sdk6.js" type="module"></script>
   </body>
 </html>

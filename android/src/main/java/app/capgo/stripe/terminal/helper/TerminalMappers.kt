@@ -83,7 +83,18 @@ class TerminalMappers {
             DeviceType.WISEPAD_3S -> "wisePad3s"
             DeviceType.WISEPOS_E -> "wisePosE"
             DeviceType.WISEPOS_E_DEVKIT -> "wisePosEDevkit"
-            else -> throw IllegalArgumentException("Unknown DeviceType: $type")
+            DeviceType.STRIPE_U200 -> "stripeU200"
+            else -> deviceTypeSlug(type)
+        }
+    }
+
+    private fun deviceTypeSlug(type: DeviceType): String {
+        val parts = type.name.lowercase().split('_')
+        if (parts.isEmpty()) {
+            return "unknown"
+        }
+        return parts.first() + parts.drop(1).joinToString("") { part ->
+            part.replaceFirstChar { char -> char.titlecase() }
         }
     }
 }

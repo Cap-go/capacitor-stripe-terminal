@@ -159,6 +159,23 @@ export interface DiscoverReadersOptions {
 
 export * from './events.enum';
 export * from './stripe.enum';
+/**
+ * Card-present details returned by `collectPaymentMethod` on Android.
+ * Every field is optional because the SDK omits values it does not have.
+ */
+export interface CollectPaymentMethodResult {
+  brand?: string;
+  brandProduct?: string;
+  cardholderName?: string;
+  country?: string;
+  expMonth?: number;
+  expYear?: number;
+  funding?: string;
+  last4?: string;
+  networks?: unknown;
+  readMethod?: string;
+}
+
 export interface StripeTerminalPlugin {
   initialize(options: { tokenProviderEndpoint?: string; isTest: boolean }): Promise<void>;
   discoverReaders(options: DiscoverReadersOptions): Promise<{
@@ -167,6 +184,8 @@ export interface StripeTerminalPlugin {
   setConnectionToken(options: { token: string }): Promise<void>;
   /**
    * [*Stripe docs reference*](https://stripe.dev/stripe-terminal-android/external/com.stripe.stripeterminal.external.models/-simulator-configuration/index.html)
+   *
+   * On Android SDK 6+, `update` stays stored and applies on every subsequent Bluetooth or USB test-mode connect until another `setSimulatorConfiguration` call changes it. Card and tip use `simulatorConfiguration`.
    */
   setSimulatorConfiguration(options: {
     update?: SimulateReaderUpdate;
@@ -195,7 +214,12 @@ export interface StripeTerminalPlugin {
   getConnectedReader(): Promise<{ reader: ReaderInterface | null }>;
   disconnectReader(): Promise<void>;
   cancelDiscoverReaders(): Promise<void>;
-  collectPaymentMethod(options: { paymentIntent: string }): Promise<void>;
+  /**
+   * Collects a payment method for the given PaymentIntent client secret.
+   * Android resolves with card details when the SDK returns card-present data.
+   * iOS and web resolve without a payload.
+   */
+  collectPaymentMethod(options: { paymentIntent: string }): Promise<CollectPaymentMethodResult | void>;
   cancelCollectPaymentMethod(): Promise<void>;
   confirmPaymentIntent(): Promise<void>;
   installAvailableUpdate(): Promise<void>;
