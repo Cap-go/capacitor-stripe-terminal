@@ -20,6 +20,7 @@ export enum DeviceType {
   stripeM2 = 'stripeM2',
   stripeS700 = 'stripeS700',
   stripeS700DevKit = 'stripeS700Devkit',
+  stripeU200 = 'stripeU200',
   wiseCube = 'wiseCube',
   wisePad3 = 'wisePad3',
   wisePosE = 'wisePosE',

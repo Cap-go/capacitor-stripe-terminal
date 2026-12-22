@@ -8,9 +8,9 @@ ext {
 
     playServicesWalletVersion = rootProject.hasProperty('playServicesWalletVersion') ? rootProject.ext.playServicesWalletVersion : '19.2.+'
     volleyVersion = rootProject.hasProperty('volleyVersion') ? rootProject.ext.volleyVersion : '1.2.1'
-    stripeterminalTapToPayVersion = rootProject.hasProperty('stripeterminalTapToPayVersion') ? rootProject.ext.stripeterminalTapToPayVersion : '5.6.+'
-    stripeterminalCoreVersion = rootProject.hasProperty('stripeterminalCoreVersion') ? rootProject.ext.stripeterminalCoreVersion : '5.6.+'
-    stripeterminalAppOnDevicesVersion = rootProject.hasProperty('stripeterminalAppOnDevicesVersion') ? rootProject.ext.stripeterminalAppOnDevicesVersion : '5.6.+'
+    stripeterminalTapToPayVersion = rootProject.hasProperty('stripeterminalTapToPayVersion') ? rootProject.ext.stripeterminalTapToPayVersion : '6.1.+'
+    stripeterminalCoreVersion = rootProject.hasProperty('stripeterminalCoreVersion') ? rootProject.ext.stripeterminalCoreVersion : '6.1.+'
+    stripeterminalAppOnDevicesVersion = rootProject.hasProperty('stripeterminalAppOnDevicesVersion') ? rootProject.ext.stripeterminalAppOnDevicesVersion : '6.1.+'
 }
 
 buildscript {

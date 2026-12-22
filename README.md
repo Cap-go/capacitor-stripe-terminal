@@ -75,6 +75,33 @@ Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compil
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
+## Breaking changes (Android Stripe Terminal SDK 6.x)
+
+These apply when you use this plugin release with the default Android SDK **6.1.x** artifacts.
+
+### `collectPaymentMethod` resolve payload
+
+On Android, the SDK no longer exposes charge-only card-present fields on expanded `PaymentMethod` objects. This plugin no longer returns:
+
+- `emvAuthData`
+- `generatedCard`
+- `incrementalAuthorizationStatus`
+
+`brandProduct` may be present on the resolve object. iOS is unchanged.
+
+### Mobile reader payment interactions (Bluetooth and USB)
+
+Stripe Terminal Android SDK 6 requires `ReaderPaymentInteractionListener` for on-device payment interactions such as QR display and payment-method selection. This plugin still passes `null` for that listener on Bluetooth and USB `connectReader` calls. Flows that need those interactions can fail until the plugin exposes a handler API.
+
+### Tap to Pay UX configuration (JavaScript option names)
+
+Stripe SDK 6 renamed internal builder APIs from `colors` / `darkMode` to `colorScheme` / `theme`. **Callers keep using `colors` and `darkMode` in `setTapToPayUxConfiguration()`**; the Android plugin maps them to the SDK 6 names. No JavaScript rename is required.
+
+### Other Android behavior changes with SDK 6
+
+- **`MODIFY_AUDIO_SETTINGS`**: required for Tap to Pay on Android SDK 6. The plugin manifest declares it; merge it in your app if you use a narrow manifest merge.
+- **`setSimulatorConfiguration({ update })`**: on Android, the `update` value is stored and applied on **every subsequent Bluetooth or USB** connection in test mode until another `setSimulatorConfiguration` call changes it (`TestReaderUpdate`). Simulated card and tip still use `Terminal.simulatorConfiguration`.
+
 ## Install
 
 You can use our AI-Assisted Setup to install the plugin. Add the Capgo skills to your AI tool using the following command:
@@ -131,7 +158,22 @@ Add permissions to your `android/app/src/main/AndroidManifest.xml` file:
 + <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
 + <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 + <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
++ <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 ```
+
+This plugin depends on **Stripe Terminal Android SDK 6.1.x** (`stripeterminal-core`, `stripeterminal-taptopay`, `stripeterminal-appsondevices`). You need `compileSdk` 35 or higher (Capacitor 9 defaults to 37). Override dependency versions from the app root `android/build.gradle` if needed:
+
+```gradle
+ext {
+    stripeterminalCoreVersion = '6.1.+'
+    stripeterminalTapToPayVersion = '6.1.+'
+    stripeterminalAppOnDevicesVersion = '6.1.+'
+}
+```
+
+On Android, `setSimulatorConfiguration({ update })` stores the update scenario and applies it on every subsequent **Bluetooth or USB** test-mode `connectReader` until another `setSimulatorConfiguration` call changes it. Simulated card and tip settings still use `Terminal.simulatorConfiguration`. Stripe SDK 6 removed `SimulatorConfiguration.update`; see the [Stripe Android migration guide](https://docs.stripe.com/terminal/references/sdk-migration-guide?terminal-sdk-platform=android).
+
+The plugin ships minimal consumer ProGuard rules. Broad `-keep` rules for Kotlin, OkHttp, or Gson in release builds usually come from merged **Stripe SDK** consumer ProGuard files (narrower in 6.0+), not from this package.
 
 And update minSdkVersion to 26 in your `android/app/build.gradle` file:
 
@@ -403,6 +445,8 @@ setSimulatorConfiguration(options: { update?: SimulateReaderUpdate; simulatedCar
 
 [*Stripe docs reference*](https://stripe.dev/stripe-terminal-android/external/com.stripe.stripeterminal.external.models/-simulator-configuration/index.html)
 
+On Android SDK 6+, `update` stays stored and applies on every subsequent Bluetooth or USB test-mode connect until another `setSimulatorConfiguration` call changes it. Card and tip use `simulatorConfiguration`.
+
 | Param         | Type                                                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **`options`** | <code>{ update?: <a href="#simulatereaderupdate">SimulateReaderUpdate</a>; simulatedCard?: <a href="#simulatedcardtype">SimulatedCardType</a>; simulatedTipAmount?: number; }</code> |
@@ -455,12 +499,18 @@ cancelDiscoverReaders() => Promise<void>
 ### collectPaymentMethod(...)
 
 ```typescript
-collectPaymentMethod(options: { paymentIntent: string; }) => Promise<void>
+collectPaymentMethod(options: { paymentIntent: string; }) => Promise<CollectPaymentMethodResult | void>
 ```
+
+Collects a payment method for the given PaymentIntent client secret.
+Android resolves with card details when the SDK returns card-present data.
+iOS and web resolve without a payload.
 
 | Param         | Type                                    |
 | ------------- | --------------------------------------- |
 | **`options`** | <code>{ paymentIntent: string; }</code> |
+
+**Returns:** <code>Promise&lt;void | <a href="#collectpaymentmethodresult">CollectPaymentMethodResult</a>&gt;</code>
 
 --------------------
 
@@ -1062,6 +1112,25 @@ binary has no plugin version and every StripeTerminal method fails.
 | **`bluetoothScanWaitTime`** | <code>number</code>                                                   | Only applies to Bluetooth scan discovery (iOS only). During discovery, readers are reported via DiscoveryDelegate.didUpdateDiscoveredReaders. This timeout controls how long to wait before resolving the `discoverReaders` method with the current list. If this setting is not specified or is set to 0, the initial scan results will be returned. |
 
 
+#### CollectPaymentMethodResult
+
+Card-present details returned by `collectPaymentMethod` on Android.
+Every field is optional because the SDK omits values it does not have.
+
+| Prop                 | Type                 |
+| -------------------- | -------------------- |
+| **`brand`**          | <code>string</code>  |
+| **`brandProduct`**   | <code>string</code>  |
+| **`cardholderName`** | <code>string</code>  |
+| **`country`**        | <code>string</code>  |
+| **`expMonth`**       | <code>number</code>  |
+| **`expYear`**        | <code>number</code>  |
+| **`funding`**        | <code>string</code>  |
+| **`last4`**          | <code>string</code>  |
+| **`networks`**       | <code>unknown</code> |
+| **`readMethod`**     | <code>string</code>  |
+
+
 #### TapToPayUxConfiguration
 
 Configuration for the Tap to Pay UX (Android only).
@@ -1194,6 +1263,7 @@ Controls where the tap indicator appears on screen.
 | **`stripeM2`**         | <code>'stripeM2'</code>         |
 | **`stripeS700`**       | <code>'stripeS700'</code>       |
 | **`stripeS700DevKit`** | <code>'stripeS700Devkit'</code> |
+| **`stripeU200`**       | <code>'stripeU200'</code>       |
 | **`wiseCube`**         | <code>'wiseCube'</code>         |
 | **`wisePad3`**         | <code>'wisePad3'</code>         |
 | **`wisePosE`**         | <code>'wisePosE'</code>         |
